@@ -1,0 +1,55 @@
+"""``ReplyWriter`` with PydanticAI: LLM call 2 of each turn. Words what the code decided."""
+
+from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai.models import Model
+from pydantic_ai.settings import ModelSettings
+
+from sazon.screening.adapters.outbound.llm.prompts import REPLY_INSTRUCTIONS, reply_prompt
+from sazon.screening.adapters.outbound.llm.running import run
+from sazon.screening.application.dto import ReplyContext
+from sazon.screening.domain.flow import Close, ConfirmRecap
+
+MAX_CHARS = 320  # the process design asks for under ~300 characters
+MAX_CHARS_LONG = 900  # a recap or a closing message lists more
+
+
+class LlmReplyWriter:
+    def __init__(self, model: Model | str, *, settings: ModelSettings | None = None) -> None:
+        self._agent: Agent[ReplyContext, str] = Agent(
+            model,
+            name="reply",
+            output_type=str,
+            instructions=REPLY_INSTRUCTIONS,
+            deps_type=ReplyContext,
+            model_settings=settings,
+            retries=2,
+            defer_model_check=True,
+        )
+        self._agent.output_validator(check_reply)
+
+    async def write(self, context: ReplyContext) -> str:
+        return await run(self._agent, reply_prompt(context), deps=context)
+
+
+def check_reply(ctx: RunContext[ReplyContext], reply: str) -> str:
+    """The chat rules a model can drift from. A failure goes back to the model to fix."""
+    reply = reply.strip()
+    if not reply:
+        msg = "The reply is empty."
+        raise ModelRetry(msg)
+    long = isinstance(ctx.deps.next_action, ConfirmRecap | Close)
+    limit = MAX_CHARS_LONG if long else MAX_CHARS
+    if len(reply) > limit:
+        msg = f"The reply is {len(reply)} characters; keep it under {limit}."
+        raise ModelRetry(msg)
+    if reply.count("?") > 1:
+        msg = "Ask at most one question per message."
+        raise ModelRetry(msg)
+    if (
+        "**" in reply
+        or "](" in reply
+        or any(line.lstrip().startswith(("- ", "* ", "#")) for line in reply.splitlines())
+    ):
+        msg = "Write plain chat text: no Markdown, bullet points or links."
+        raise ModelRetry(msg)
+    return reply

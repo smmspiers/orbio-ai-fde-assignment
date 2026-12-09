@@ -1,0 +1,105 @@
+"""What the models are asked to return. Pydantic only checks the shape; the domain checks meaning.
+
+The extraction schema is flat on purpose: one optional slot per criterion is easier for a small
+model to fill reliably than a list of tagged unions. Field descriptions become part of the JSON
+schema the model sees, so they are written as instructions.
+"""
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from sazon.screening.domain.criteria import Criterion
+from sazon.screening.domain.values import AvailabilityOption, Shift
+from sazon.shared_kernel.language import Language
+
+QUOTE = "The applicant's own words this came from, copied exactly from their latest message."
+UNSURE = "True if you had to interpret or guess; the recruiter will double-check it."
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Quoted(_Strict):
+    """Quote first, then the value read from it: the model commits to the words before
+    interpreting them."""
+
+    quote: str = Field(description=QUOTE)
+    unsure: bool = Field(default=False, description=UNSURE)
+
+
+class QuotedText(Quoted):
+    value: str
+
+
+class QuotedBool(Quoted):
+    value: bool
+
+
+class QuotedAvailability(Quoted):
+    value: list[AvailabilityOption] = Field(description="Every option the applicant chose.")
+
+
+class QuotedShifts(Quoted):
+    value: list[Shift] = Field(description="Every shift the applicant chose.")
+
+
+class Experience(_Strict):
+    years: float = Field(description="Years of delivery work; 0 if none. Months as a fraction.")
+    platforms: list[str] = Field(
+        default_factory=list, description="Delivery platforms named, e.g. Glovo, Rappi."
+    )
+
+
+class QuotedExperience(Quoted):
+    value: Experience
+
+
+class QuotedDate(Quoted):
+    value: date = Field(description="Resolved against today's date, e.g. 'en dos semanas'.")
+
+
+class ExtractedAnswers(_Strict):
+    """Only what the latest message actually answers; leave everything else null."""
+
+    full_name: QuotedText | None = Field(default=None, description="As written, with surname(s).")
+    drivers_licence: QuotedBool | None = Field(
+        default=None, description="True only if they hold a valid licence now."
+    )
+    place: QuotedText | None = Field(
+        default=None, description="City or neighbourhood exactly as named; do not translate."
+    )
+    availability: QuotedAvailability | None = None
+    schedule: QuotedShifts | None = None
+    experience: QuotedExperience | None = None
+    start_date: QuotedDate | None = None
+
+
+class MessageReading(_Strict):
+    """How to read the applicant's latest message. Fill in only what it says."""
+
+    language: Language = Field(
+        description="Language of the latest message; the dominant one if mixed. For a bare "
+        "'ok' or 'sí' keep the conversation's current language."
+    )
+    consent: Literal["accepts", "declines"] | None = Field(
+        default=None, description="Only if the message answers the consent request."
+    )
+    answers: ExtractedAnswers = Field(default_factory=ExtractedAnswers)
+    not_understood: list[Criterion] = Field(
+        default_factory=list,
+        description="Criteria the message tried to answer but nothing usable could be read.",
+    )
+    confirms_recap: bool = Field(
+        default=False, description="They confirmed the recap of their answers is correct."
+    )
+    question: str | None = Field(
+        default=None, description="A question they asked about the job, in their words."
+    )
+    wants_human: bool = Field(default=False, description="They asked to talk to a person.")
+    wants_to_stop: bool = Field(
+        default=False, description="They want to stop or have their data deleted."
+    )
+    abusive: bool = Field(default=False, description="Insults, harassment or threats.")
