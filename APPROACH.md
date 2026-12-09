@@ -54,6 +54,87 @@ inbound message
 persist message + state + events → reply
 ```
 
+## 2b. LLM integration with PydanticAI
+
+**Every turn is extract → apply → reply: two model calls, with the code deciding in between.** The reply depends on things only the code knows: is that date in the past, is Vallecas a place we serve, does "no tengo carnet" disqualify, what comes next. So it can't be written by the same call that reads the applicant's message.
+
+Each turn uses two PydanticAI agents. Their parts map directly onto "the LLM proposes, the code decides":
+
+| PydanticAI feature | How it's used here |
+|---|---|
+| `extraction_agent`, `output_type=Extraction` | Reads the candidate's message and returns plain data: proposed field values (each with the raw quote and a confidence), consent, recap confirmation, a question for the FAQ, a request for a human, opt-out, abuse, and the message's language. It has no tools and can't change anything. |
+| Our code, between the calls | Validates the proposals, applies the rules and runs the state machine (steps 2–3 of the loop). |
+| `reply_agent`, `output_type=AgentReply` | Writes the message from what the code decided: what happened this turn (saved, needs clarification, disqualified…), the next action, any FAQ answer, and the language. |
+| `@agent.instructions` (dynamic) | Built each turn from the state machine. The extraction agent is told what was just asked, so a bare "sí" means consent or confirmation as appropriate, and today's date, so "en dos semanas" becomes a date. |
+| `@agent.output_validator` + `ModelRetry` | Checks on the reply: short enough for a chat message, one question, the right language. Checks on the extraction: each proposal has the right shape for its criterion. A failure goes back to the model to retry instead of reaching the candidate. |
+| A separate small `summary_agent` with `output_type=CandidateSummary` | Writes the post-conversation summary and recruiter notes. |
+| The transcript as context | Both agents get the recent messages in their instructions. No PydanticAI message history is stored: the transcript is the only record of the conversation. |
+| A model per agent | Extraction is a structured-output task and may run on a smaller, cheaper model than the reply, which carries the tone. The evals decide (section 2c). |
+| `TestModel` / `FunctionModel` | Unit tests run with no API calls; the scenario evals use the real models. |
+| `FallbackModel` | Primary model → backup provider when an API outage happens. |
+| Logfire / OpenTelemetry instrumentation | Traces every turn: both calls, with tokens and latency. Good to show in the demo. |
+
+**Changing the model is a one-line config change** (for example `LLM_MODEL=anthropic:claude-haiku-5-5`, `openai:…`, `google:…` or `ollama:…`). That is how we can compare models fairly in the evals (section 2c).
+
+**Considered and rejected: one agent whose tools change the screening.** It doesn't save a call: the model needs one request to call its tools and another to write the reply after seeing their results. But the adapter would then call back into the application mid-turn, the model would choose the order of state changes, and it depends on reliable tool calling, which small local models lack. Extract → apply → reply keeps every state change in our code, in an order our code chooses.
+
+## 2c. Choosing the LLM
+
+### What matters for this client (in priority order)
+1. **Reliable structured output.** Every turn depends on the extraction being right.
+2. **Spanish quality**, both Spain and Mexican Spanish, plus Spanglish code-switching. Natural chat tone, not a translation feel.
+3. **Latency.** It's a chat now and possibly voice later, so aim for under ~2 seconds per turn across both calls. The extraction's output is small, so most of the time goes on the reply.
+4. **Cost per conversation at 1K–10K conversations a week.**
+5. **Data protection.** Candidate PII from Spain falls under GDPR (EU data residency, retention) and from Mexico under LFPDPPP.
+6. **Ease of running.** Reviewers need to run the repo, and Orbio needs to operate it.
+
+### Cloud vs. local
+
+| | Cloud API (Claude / OpenAI / Gemini) | Local / self-hosted (Qwen, Mistral, Gemma via Ollama or vLLM) |
+|---|---|---|
+| Structured output and Spanish quality | Best available | Good on large models, noticeably weaker at sizes that run on a laptop |
+| Latency | ~1–2 s, nothing to manage | Fast on a good GPU, slow on a laptop CPU |
+| Cost | Pay per token, nothing up front | A GPU server costs roughly $700–1.5K/month running all the time, plus engineering time to operate it |
+| Data privacy | Personal data leaves our systems. Mitigate with a data processing agreement, zero-retention options, EU-region hosting (Bedrock/Vertex EU regions; confirm what's available) | Data never leaves. This is the strongest selling point for local. |
+| Running the demo and reviewer setup | Just an API key | Several-GB model download and GPU-dependent performance |
+| Scaling to 10K/week | Nothing to do | Capacity planning, autoscaling GPUs |
+
+**Decision: cloud for the build and for production, with local kept as a supported, tested option.** At this volume a self-hosted GPU costs more than the API would (see below) and the quality is lower. Because PydanticAI makes local a one-line switch, we can run the same evals against `ollama:qwen…` and show the results. That answers the inevitable "what about data privacy / on-prem?" question with data rather than an opinion.
+
+### Shortlist (prices per 1M tokens, input / output, checked 2026-12-09)
+
+| Model | Price | Role |
+|---|---|---|
+| Claude Haiku 5.5 | $0.10 / $0.50 | **Main candidate.** Cheapest and fast. |
+| Claude Sonnet 5.5 | $2 / $10 (cache reads $0.10) | Quality baseline, and the backup for hard cases |
+| GPT-6.1-terra | $1 / $5 | Cross-provider comparison |
+| GPT-6.1-sol | $2 / $10 | Cross-provider comparison |
+| Gemini 3.8 Flash | $0.75 / $3.75 (promotional; $1.50 / $7.50 from 2027-01-01) | Cross-provider comparison |
+| Qwen (mid-size, via Ollama) | Hardware cost only | Local/privacy option |
+
+### Rough cost per conversation
+Assumptions: ~12 turns per conversation, each making two calls (extract, then reply); ~2K tokens of instructions per call (cached); the recent transcript as context (~30K input tokens not cached in total); ~5K output tokens; plus one summary call.
+- Sonnet 5.5: about **$0.12** per conversation, so ~$120/week at 1K and ~$1,200/week at 10K.
+- Haiku 5.5: about **$0.007** per conversation, so ~$70/week at 10K.
+- For context: one recruiter phone screen costs several euros of recruiter time, so either model is negligible. That frees the choice to be about quality and latency first.
+
+These numbers are estimates. The eval harness will log real token usage per conversation and replace them.
+
+### How the choice is made: an eval, not opinion
+1. Build ~20–30 scripted candidate scenarios: happy path in ES and EN, no license, outside the area, vague answers, Spanglish, corrections, off-topic questions, prompt injection, abuse, going silent.
+2. A simulated candidate (an LLM playing the persona) talks to the agent running each shortlisted model.
+3. Score each model on:
+   - field extraction accuracy against the expected JSON
+   - correct pass/disqualify decision
+   - turns taken to finish
+   - rule-breaking (more than one question per message, wrong language)
+   - an LLM judge for tone
+   - p50/p95 latency
+   - cost
+4. Choose the **cheapest model that meets the quality bar**. Expected result: Haiku 5.5 for conversation turns and summaries, with Sonnet 5.5 as backup or used when a conversation gets complicated (repeated clarifications, frustrated candidate). The model comparison table becomes a slide in the presentation.
+
+*Honesty note for the presentation:* the AI tool used to build this is made by one of the vendors being compared. The eval exists partly so the model choice rests on measured results.
+
 ## 3. Components
 
 ```
@@ -62,14 +143,17 @@ app/
     models.py        # Pydantic: CandidateProfile, ScreeningFields, enums, ConversationState
     validation.py    # field validators, service-area matching, DQ rules
     state_machine.py # stages, transitions, next-action logic (no LLM, fully unit-tested)
-    agent.py         # orchestrates the turn loop
-    llm.py           # thin LLM client interface (real provider + fake for tests)
-    prompts/         # system persona, extraction, response, summary (ES/EN)
+    agent.py         # PydanticAI agents: extraction + reply, dynamic instructions, output validators
+    summary.py       # summary_agent (post-conversation)
+    llm_config.py    # model choice from env (LLM_MODEL), FallbackModel, settings
+    prompts/         # persona + stage guidance (ES/EN)
+  api/
+    chat.py          # candidate chat endpoints (SSE/WebSocket streaming)
+    recruiter.py     # list/filter/detail/actions/analytics endpoints
   channels/
-    web_chat.py      # chat UI (WhatsApp-style) — core channel
     voice.py         # bonus: voice adapter that reuses the same agent core
-  recruiter/
-    dashboard        # candidate list, filters, detail view, actions, CSV export
+web/                 # React + TS (Vite): /apply chat + /recruiter dashboard
+  src/api/types.ts   # generated from FastAPI's OpenAPI schema
   jobs/
     reengagement.py  # nudges for silent candidates, marks drop-offs
   storage/
@@ -83,11 +167,15 @@ tests/
 ```
 
 **Stack**
-- **Python + FastAPI**: one service that serves the chat API, the channel webhooks and the recruiter dashboard.
-- **Frontend**: Jinja + HTMX keeps everything in Python and feels like a product. Streamlit is faster to build but looks like a prototype. React is the most polished but adds the most to build.
-- **Storage**: SQLite + SQLModel. Tables: `candidates`, `conversations`, `messages`, `events` (stage transitions, which drive analytics and drop-off tracking). The extracted fields are also stored as JSON.
-- **LLM**: Claude, with a mid-tier model for the conversation and a small fast model for summaries and classification. Justification: reliable structured output, strong Spanish/English, and prompt caching to cut cost on the long shared system prompt. Hide the model behind `llm.py` so it can be swapped or faked in tests.
-- **Scheduler**: APScheduler (or a simple polling loop) for re-engagement.
+- **Backend: Python + FastAPI.** A JSON API only (no server-rendered HTML). It serves the chat endpoints, the recruiter endpoints and the channel webhooks.
+- **Frontend: React + TypeScript (Vite).** One app with two areas:
+  - `/apply/:id`: a mobile-first candidate chat that looks like WhatsApp. It streams replies over SSE or WebSocket.
+  - `/recruiter`: the dashboard. Candidate table with filters, a detail view (summary, extracted fields, transcript), actions (advance, reject, notes) and an analytics page.
+  - TanStack Query for data fetching, and Tailwind + shadcn/ui so it looks finished without spending long on design.
+  - **TypeScript types are generated from FastAPI's OpenAPI schema** (`openapi-typescript`). The Pydantic models are then the single source of truth from the LLM output all the way to the UI.
+- **Storage: SQLite + SQLModel**, ready to move to Postgres. Tables: `candidates`, `conversations`, `messages`, `events` (stage transitions, which drive analytics and drop-off tracking). The extracted fields are also stored as JSON.
+- **LLM layer: PydanticAI.** See section 2b.
+- **Scheduler: APScheduler** (or a simple polling loop) for re-engagement.
 
 ## 4. Data model (screening fields)
 
@@ -143,8 +231,9 @@ Stateless API workers behind a queue, Postgres, WhatsApp Business API webhooks, 
 
 1. Phase 1 doc (1–2 pages) — from section 5.
 2. `models` + `validation` + `state_machine` with unit tests (no LLM yet).
-3. LLM integration (`llm.py`, prompts, agent loop).
-4. Storage + post-conversation summary.
-5. Web chat UI + recruiter dashboard.
-6. Bonus features: language → evals → re-engagement/analytics → voice.
-7. README, sample conversations (exported from evals), demo video.
+3. PydanticAI extraction and reply agents (dynamic instructions, output validators).
+4. Eval harness + first model comparison, then lock in the LLM choice.
+5. Storage + post-conversation summary.
+6. FastAPI endpoints → React candidate chat + recruiter dashboard.
+7. Bonus features: language → re-engagement/analytics → voice.
+8. README, sample conversations (exported from evals), demo video.
