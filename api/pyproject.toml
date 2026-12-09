@@ -28,6 +28,9 @@ module-name = "sazon"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--import-mode=importlib", "--strict-markers"]
+asyncio_mode = "auto" # `async def` tests and fixtures run on an event loop, no marker needed
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error:coroutine .* was never awaited:RuntimeWarning"] # a missed await fails
 pythonpath = ["tests"] # makes tests/support importable as `support`
 
 # ── Architecture rules, enforced by `lint-imports` (see APPROACH.md §3.1 and §3.7) ──

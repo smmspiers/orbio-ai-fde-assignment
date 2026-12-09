@@ -1,0 +1,235 @@
+"""HandleApplicantMessage: one conversational turn, extract → apply → reply (APPROACH.md §3.5).
+
+1. The applicant's message is saved first, so their words are never lost.
+2. **Extract** (LLM call 1): the extractor reads the message into data. It changes nothing.
+3. **Apply**: this use case turns the proposals into value objects and calls the aggregate, in an
+   order the code chooses. The aggregate enforces every rule; nothing here decides eligibility.
+4. **Reply** (LLM call 2): the reply writer words what the code decided, and what comes next.
+5. If the turn qualified the applicant, the summary is written (still no transaction open).
+6. The screening is saved. If the turn qualified the applicant, the candidate is created in the
+   same transaction (the unit of work), so a qualified applicant can't miss the recruiters.
+
+If either LLM call fails, nothing the turn did is kept except the applicant's message, and they
+get a fixed reply asking them to send it again.
+"""
+
+import logging
+
+from sazon.screening.application.dto import (
+    AgentReplyResult,
+    ApplicantMessage,
+    AvailabilityProposal,
+    Effect,
+    ExperienceProposal,
+    Extraction,
+    ExtractionContext,
+    LicenceProposal,
+    LocationProposal,
+    NameProposal,
+    ProposedAnswer,
+    QualifiedApplicant,
+    ReplyContext,
+    ScheduleProposal,
+    StartDateProposal,
+)
+from sazon.screening.application.errors import AgentUnavailable
+from sazon.screening.application.ports.outbound import (
+    CandidatePipeline,
+    Clock,
+    KnowledgeBase,
+    MessageExtractor,
+    MessageTemplates,
+    ReplyWriter,
+    ScreeningRepository,
+    ScreeningSummariser,
+    ServiceAreaDirectory,
+    UnitOfWork,
+)
+from sazon.screening.domain.criteria import ASKING_ORDER, ClarificationReason
+from sazon.screening.domain.errors import InvalidAnswer
+from sazon.screening.domain.flow import ConfirmRecap, next_action
+from sazon.screening.domain.outcome import OutcomeKind
+from sazon.screening.domain.screening import AnswerResult, Screening
+from sazon.screening.domain.values import (
+    Answer,
+    AnswerValue,
+    Availability,
+    DeliveryExperience,
+    DriversLicence,
+    FullName,
+    SchedulePreference,
+    StartDate,
+)
+from sazon.shared_kernel.ids import ScreeningId
+
+logger = logging.getLogger(__name__)
+
+
+class HandleApplicantMessage:
+    def __init__(
+        self,
+        *,
+        screenings: ScreeningRepository,
+        candidates: CandidatePipeline,
+        uow: UnitOfWork,
+        clock: Clock,
+        extractor: MessageExtractor,
+        reply_writer: ReplyWriter,
+        summariser: ScreeningSummariser,
+        directory: ServiceAreaDirectory,
+        knowledge: KnowledgeBase,
+        templates: MessageTemplates,
+    ) -> None:
+        self._screenings = screenings
+        self._candidates = candidates
+        self._uow = uow  # only for qualifying: the screening and its new candidate together
+        self._clock = clock
+        self._extractor = extractor
+        self._reply_writer = reply_writer
+        self._summariser = summariser
+        self._directory = directory
+        self._knowledge = knowledge
+        self._templates = templates
+
+    async def execute(self, message: ApplicantMessage) -> AgentReplyResult:
+        # The applicant's words are safe before any LLM call.
+        screening = await self._screenings.get(message.screening_id)
+        screening.receive(message.text, now=self._clock.now())
+        await self._screenings.save(screening)
+
+        was_qualified = _is_qualified(screening)
+        today = self._clock.now().date()
+        try:
+            extraction = await self._extractor.extract(
+                ExtractionContext.of(screening, message.text, today=today)
+            )
+            effects = self._apply(screening, extraction)
+            screening.switch_language(extraction.language)
+            faq_answer = (
+                self._knowledge.answer(extraction.question) if extraction.question else None
+            )
+            reply = await self._reply_writer.write(
+                ReplyContext.of(
+                    screening, effects, question=extraction.question, faq_answer=faq_answer
+                )
+            )
+        except AgentUnavailable:
+            logger.exception("LLM unavailable for screening %s", message.screening_id)
+            return await self._reply_unavailable(message.screening_id)
+
+        screening.reply(reply, now=self._clock.now())
+        newly_qualified = _is_qualified(screening) and not was_qualified
+        summary = await self._summarise(screening) if newly_qualified else None
+
+        if newly_qualified:
+            async with self._uow:  # the screening and its candidate: all or nothing
+                await self._screenings.save(screening)
+                await self._candidates.submit(QualifiedApplicant.of(screening, summary))
+                await self._uow.commit()
+        else:
+            await self._screenings.save(screening)
+        return _result(screening, reply)
+
+    # ── apply: the code decides, in an order it chooses ────────────────────────────────────
+
+    def _apply(self, screening: Screening, extraction: Extraction) -> tuple[Effect, ...]:
+        """Changes the aggregate in memory. Leaving the screening wins over anything else in the
+        message, consent gates the answers, answers go in asking order, and the recap is only
+        confirmed when the flow is actually asking for it."""
+        if not screening.is_open:
+            return ()  # a thank-you after the outcome changes nothing; the reply still goes out
+        now = self._clock.now()
+        effects: list[Effect] = []
+
+        if extraction.abusive:
+            effects.append(screening.report_abuse(now=now))
+        if screening.is_open and extraction.wants_to_stop:
+            effects.append(screening.opt_out(now=now))
+        if screening.is_open and extraction.wants_human:
+            effects.append(screening.request_human(now=now))
+        if not screening.is_open:
+            return tuple(effects)
+
+        if not screening.has_consent:
+            if extraction.gives_consent is None:
+                return tuple(effects)  # answers wait for consent; the reply asks for it again
+            if not extraction.gives_consent:
+                effects.append(screening.decline_consent(now=now))
+                return tuple(effects)
+            screening.give_consent(now=now)
+
+        answered = set()
+        for proposed in sorted(
+            extraction.answers, key=lambda a: ASKING_ORDER.index(a.proposal.criterion)
+        ):
+            effects.append(self._record(screening, proposed))
+            answered.add(proposed.proposal.criterion)
+            if not screening.is_open:
+                return tuple(effects)
+
+        for criterion in extraction.not_understood:
+            if criterion not in answered:
+                reason = ClarificationReason.AMBIGUOUS
+                effects.append(screening.reject_answer(criterion, reason, now=now))
+                if not screening.is_open:
+                    return tuple(effects)
+
+        if extraction.confirms_recap and isinstance(next_action(screening), ConfirmRecap):
+            effects.append(screening.confirm_recap(now=now))
+        return tuple(effects)
+
+    def _record(self, screening: Screening, proposed: ProposedAnswer) -> AnswerResult:
+        now = self._clock.now()
+        criterion = proposed.proposal.criterion
+        try:
+            value = self._to_value(proposed)
+        except InvalidAnswer as invalid:
+            return screening.reject_answer(criterion, invalid.reason, now=now)
+        if value is None:
+            return screening.reject_answer(criterion, ClarificationReason.UNKNOWN_PLACE, now=now)
+        answer = Answer(value, raw_quote=proposed.raw_quote, confidence=proposed.confidence)
+        return screening.record_answer(answer, now=now)
+
+    def _to_value(self, proposed: ProposedAnswer) -> AnswerValue | None:
+        """A value object for the proposal; None for a place the directory doesn't know."""
+        match proposed.proposal:
+            case NameProposal(full_name=full_name):
+                return FullName(full_name)
+            case LicenceProposal(held=held):
+                return DriversLicence(held=held)
+            case LocationProposal(place=place):
+                return self._directory.resolve(place)
+            case AvailabilityProposal(options=options):
+                return Availability(options)
+            case ScheduleProposal(shifts=shifts):
+                return SchedulePreference(shifts)
+            case ExperienceProposal(years=years, platforms=platforms):
+                return DeliveryExperience(years, platforms)
+            case StartDateProposal(on=on):
+                return StartDate(on)
+
+    # ── after the turn ─────────────────────────────────────────────────────────────────────
+
+    async def _summarise(self, screening: Screening) -> str | None:
+        try:
+            return await self._summariser.summarise(screening)
+        except AgentUnavailable:
+            logger.exception("no summary for screening %s; submitting without one", screening.id)
+            return None
+
+    async def _reply_unavailable(self, screening_id: ScreeningId) -> AgentReplyResult:
+        # Reload: discard whatever the failed turn applied in memory.
+        screening = await self._screenings.get(screening_id)
+        reply = self._templates.agent_unavailable(screening.language)
+        screening.reply(reply, now=self._clock.now())
+        await self._screenings.save(screening)
+        return _result(screening, reply)
+
+
+def _is_qualified(screening: Screening) -> bool:
+    return screening.outcome is not None and screening.outcome.kind is OutcomeKind.QUALIFIED
+
+
+def _result(screening: Screening, reply: str) -> AgentReplyResult:
+    outcome = screening.outcome.kind if screening.outcome else None
+    return AgentReplyResult(screening.id, reply, screening.current_stage, outcome)

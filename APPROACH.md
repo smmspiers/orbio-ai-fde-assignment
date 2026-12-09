@@ -228,7 +228,7 @@ It enforces these invariants:
 | Direction | Port | Implemented by |
 |---|---|---|
 | Inbound | `StartScreening`, `HandleApplicantMessage`, `SendDueNudges`, `EraseApplicantData` | FastAPI routes, scheduler job, voice webhook |
-| Outbound | `ScreeningRepository`, `UnitOfWork` | SQLModel adapter (+ in-memory fakes for tests) |
+| Outbound | `ScreeningRepository` (each call its own transaction), `UnitOfWork` (only for the two writes that span the Screening and the Candidate: qualifying and erasure) | SQLModel adapter (+ in-memory fakes for tests) |
 | Outbound | `CandidatePipeline`: `submit(QualifiedApplicant)` | Translation adapter → Recruitment's `CreateCandidate` inbound port |
 | Outbound | Read models: `ScreeningStatsReadModel`, behind the `GetScreeningStats` query service (analytics) | SQL adapter in `read_model/` (section 3.6) |
 | Outbound | **`MessageExtractor`**: `extract(ExtractionContext) -> Extraction` | PydanticAI extraction agent (+ a scripted fake for tests) |
@@ -236,6 +236,8 @@ It enforces these invariants:
 | Outbound | `ScreeningSummariser`: `summarise(screening, transcript) -> Summary` | PydanticAI adapter |
 | Outbound | `ServiceAreaDirectory`, `KnowledgeBase` | YAML / FAQ-file adapters (later a vector store for RAG) |
 | Outbound | `Clock`, `IdGenerator` | System clock, UUID generator |
+| Outbound | `MessageTemplates`: greeting, nudges, "please send that again" | Fixed wording, not generated: the greeting carries the AI disclosure and consent request, and WhatsApp needs pre-approved templates for nudges |
+| Outbound | `ApplicantMessenger`: `send(screening_id, text)` for unprompted messages (nudges) | No-op on the web chat (the transcript is the delivery); WhatsApp Business API later |
 
 **How the LLM fits in without breaking the hexagon:**
 - The two LLM adapters are ordinary outbound adapters: they take a read-only context and return data. They have no database access, no business rules and no way to change state.
@@ -245,8 +247,8 @@ It enforces these invariants:
 
 **One turn through the layers:**
 ```
-HTTP POST /screenings/{id}/messages          (inbound adapter: DTO → command)
-  → HandleApplicantMessage.execute(cmd)      (application)
+HTTP POST /screenings/{id}/messages          (inbound adapter: JSON → ApplicantMessage)
+  → HandleApplicantMessage.execute(message)  (application)
       repository: load Screening; screening.receive(message); save     ← candidate's words are never lost
       extraction = extractor.extract(ExtractionContext.of(screening))      ← LLM call 1: read
       effects = apply(extraction): proposals → value objects → Screening aggregate methods
@@ -336,13 +338,13 @@ api/
         errors.py
       application/                    # use cases + ports: depends only on domain
         ports/
-          inbound.py                  # use-case Protocols that the inbound adapters depend on
+          inbound.py                  # use-case Protocols (StartScreeningPort, …); use_cases/ holds the same names without Port
           outbound.py                 # ScreeningRepository, UnitOfWork, MessageExtractor, ReplyWriter, ScreeningSummariser,
                                       # ServiceAreaDirectory, KnowledgeBase, CandidatePipeline, Clock,
                                       # ScreeningStatsReadModel
         use_cases/                    # one module per use case (the write side)
           start_screening.py
-          handle_applicant_message.py
+          handle_applicant_message.py # extract → apply → reply
           send_due_nudges.py
           erase_applicant_data.py
         queries/                      # the read side: query services (GetScreeningStats) + read DTOs
