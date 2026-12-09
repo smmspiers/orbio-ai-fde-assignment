@@ -14,6 +14,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import SQLModel
 
+import sazon.recruitment.adapters.outbound.persistence.tables  # noqa: F401 - all tables
 from sazon.platform.db import Sessions, SqlUnitOfWork, make_engine, make_sessions
 from sazon.screening.adapters.outbound.persistence.repository import SqlScreeningRepository
 from sazon.screening.application.errors import ConcurrentUpdate, ScreeningNotFound

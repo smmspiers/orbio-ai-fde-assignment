@@ -84,11 +84,11 @@ forbidden_modules = [
 name = "Bounded contexts are independent"
 type = "independence"
 modules = ["sazon.screening", "sazon.recruitment"]
-# The adapter below doesn't exist yet; don't fail while it's missing.
-unmatched_ignore_imports_alerting = "none"
 ignore_imports = [
-  # The one permitted crossing: Screening's CandidatePipeline adapter -> Recruitment's inbound port.
+  # The one permitted crossing: Screening's CandidatePipeline adapter -> Recruitment's inbound
+  # ports and the request type they take.
   "sazon.screening.adapters.outbound.candidate_pipeline -> sazon.recruitment.application.ports.inbound",
+  "sazon.screening.adapters.outbound.candidate_pipeline -> sazon.recruitment.application.dto",
 ]
 
 [[tool.importlinter.contracts]]

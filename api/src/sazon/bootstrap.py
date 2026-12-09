@@ -11,9 +11,14 @@ from dbos import ScheduleInput
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from sazon.platform import durable_execution
-from sazon.platform.db import make_engine
+from sazon.platform.db import Sessions, make_engine
 from sazon.platform.settings import Settings
+from sazon.recruitment.adapters.outbound.persistence.repository import SqlCandidateRepository
+from sazon.recruitment.application.ports.outbound import Clock
+from sazon.recruitment.application.use_cases.create_candidate import CreateCandidate
+from sazon.recruitment.application.use_cases.erase_candidate import EraseCandidate
 from sazon.screening.adapters.inbound.http import ScreeningUseCases
+from sazon.screening.adapters.outbound.candidate_pipeline import RecruitmentPipeline
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,3 +39,14 @@ class Container:
 def build(settings: Settings) -> Container:
     durable_execution.configure(settings)
     return Container(settings=settings, engine=make_engine(settings.database_url))
+
+
+def candidate_pipeline_on(sessions: Sessions, clock: Clock) -> RecruitmentPipeline:
+    """Screening's ``CandidatePipeline``: Recruitment's own use cases and repository. Called
+    inside Screening's unit of work, the repository joins its transaction, so qualifying an
+    applicant and creating their candidate (or erasing both) is all or nothing."""
+    candidates = SqlCandidateRepository(sessions)
+    return RecruitmentPipeline(
+        create=CreateCandidate(candidates=candidates),
+        erase=EraseCandidate(candidates=candidates, clock=clock),
+    )

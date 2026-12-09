@@ -13,6 +13,7 @@ from alembic.autogenerate.api import AutogenContext
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
+import sazon.recruitment.adapters.outbound.persistence.tables
 import sazon.screening.adapters.outbound.persistence.tables  # noqa: F401 - registers tables
 from sazon.platform.db import UtcDateTime
 from sazon.platform.settings import get_settings
