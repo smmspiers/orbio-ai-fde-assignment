@@ -100,6 +100,7 @@ def record(result: RunResult) -> dict[str, object]:
         "applicant_usage": asdict(result.applicant_usage),
         "transcript": [
             {"speaker": t.speaker, "kind": t.kind, "text": t.text, "at": t.at}
+            | ({"language": t.language} if t.language else {})
             for t in result.conversation.turns
         ],
     }

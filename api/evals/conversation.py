@@ -15,6 +15,7 @@ from evals.wiring import EvalChat
 from sazon.screening.application.dto import ApplicantMessage, StartScreeningRequest
 from sazon.screening.domain.outcome import OutcomeKind
 from sazon.shared_kernel.ids import ScreeningId
+from sazon.shared_kernel.language import Language
 
 MAX_APPLICANT_MOVES = 24
 THINKING_TIME = timedelta(seconds=40)  # between the agent's message and the applicant's reply
@@ -31,6 +32,7 @@ class Turn:
     text: str
     at: datetime
     latency_s: float | None = None  # the agent's time to answer, for replies
+    language: Language | None = None  # the screening's language after this reply
 
 
 class Applicant(Protocol):
@@ -81,7 +83,10 @@ async def _play(chat: EvalChat, applicant: Applicant, conversation: Conversation
             ApplicantMessage(conversation.screening_id, text)
         )
         latency = time.perf_counter() - began
-        conversation.turns.append(Turn("agent", "reply", result.reply, chat.clock.now(), latency))
+        language = (await chat.screening(conversation.screening_id)).language
+        conversation.turns.append(
+            Turn("agent", "reply", result.reply, chat.clock.now(), latency, language)
+        )
         if result.outcome is not None:
             conversation.outcome = result.outcome
             return
