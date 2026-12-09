@@ -178,6 +178,20 @@ async def test_asking_for_a_human_escalates(app: ScreeningApp, screening_id: Scr
     assert last_reply_context(app).effects == (Escalated(EscalationReason.REQUESTED_HUMAN),)
 
 
+async def test_answers_given_with_a_request_for_a_person_are_kept(
+    app: ScreeningApp, screening_id: ScreeningId
+) -> None:
+    await app.turn(
+        screening_id,
+        "Ana García. Prefiero hablar con una persona",
+        extraction(ANA, gives_consent=True, wants_human=True),
+    )
+    stored = app.stored(screening_id)
+    assert stored.outcome is not None
+    assert stored.outcome.kind is OutcomeKind.ESCALATED
+    assert Criterion.FULL_NAME in stored.answers
+
+
 async def test_abuse_is_warned_once_then_escalated(
     app: ScreeningApp, screening_id: ScreeningId
 ) -> None:

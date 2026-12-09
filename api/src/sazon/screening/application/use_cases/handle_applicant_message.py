@@ -133,9 +133,9 @@ class HandleApplicantMessage:
     # ── apply: the code decides, in an order it chooses ────────────────────────────────────
 
     def _apply(self, screening: Screening, extraction: Extraction) -> tuple[Effect, ...]:
-        """Changes the aggregate in memory. Leaving the screening wins over anything else in the
-        message, consent gates the answers, answers go in asking order, and the recap is only
-        confirmed when the flow is actually asking for it."""
+        """Changes the aggregate in memory. Abuse and opting out win over anything else in the
+        message. A request for a person comes after the answers in the same message, so the
+        colleague who takes over has them (unless an answer ended the screening first)."""
         if not screening.is_open:
             return ()  # a thank-you after the outcome changes nothing; the reply still goes out
         now = self._clock.now()
@@ -145,17 +145,26 @@ class HandleApplicantMessage:
             effects.append(screening.report_abuse(now=now))
         if screening.is_open and extraction.wants_to_stop:
             effects.append(screening.opt_out(now=now))
-        if screening.is_open and extraction.wants_human:
-            effects.append(screening.request_human(now=now))
         if not screening.is_open:
             return tuple(effects)
 
+        effects += self._apply_answers(screening, extraction)
+        if screening.is_open and extraction.wants_human:
+            effects.append(screening.request_human(now=now))
+        return tuple(effects)
+
+    def _apply_answers(self, screening: Screening, extraction: Extraction) -> list[Effect]:
+        """Consent gates the answers, answers go in asking order, and the recap is only
+        confirmed when the flow is actually asking for it."""
+        now = self._clock.now()
+        effects: list[Effect] = []
+
         if not screening.has_consent:
             if extraction.gives_consent is None:
-                return tuple(effects)  # answers wait for consent; the reply asks for it again
+                return effects  # answers wait for consent; the reply asks for it again
             if not extraction.gives_consent:
                 effects.append(screening.decline_consent(now=now))
-                return tuple(effects)
+                return effects
             screening.give_consent(now=now)
 
         answered = set()
@@ -165,18 +174,18 @@ class HandleApplicantMessage:
             effects.append(self._record(screening, proposed))
             answered.add(proposed.proposal.criterion)
             if not screening.is_open:
-                return tuple(effects)
+                return effects
 
         for criterion in extraction.not_understood:
             if criterion not in answered:
                 reason = ClarificationReason.AMBIGUOUS
                 effects.append(screening.reject_answer(criterion, reason, now=now))
                 if not screening.is_open:
-                    return tuple(effects)
+                    return effects
 
         if extraction.confirms_recap and isinstance(next_action(screening), ConfirmRecap):
             effects.append(screening.confirm_recap(now=now))
-        return tuple(effects)
+        return effects
 
     def _record(self, screening: Screening, proposed: ProposedAnswer) -> AnswerResult:
         now = self._clock.now()
