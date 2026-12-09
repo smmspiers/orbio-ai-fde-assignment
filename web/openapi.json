@@ -68,6 +68,53 @@
         }
       }
     },
+    "/api/screenings/{screening_id}": {
+      "get": {
+        "tags": [
+          "screening"
+        ],
+        "summary": "Get Conversation",
+        "description": "The chat so far: for reopening the page, and for the nudges sent while the applicant was\naway. The screening id is unguessable and only ever given to that applicant.",
+        "operationId": "getConversation",
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such screening."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/screenings/{screening_id}/messages": {
       "post": {
         "tags": [
@@ -1065,6 +1112,74 @@
         ],
         "title": "CityOutcomes"
       },
+      "Conversation": {
+        "properties": {
+          "screeningId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Screeningid"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Stage"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutcomeKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once the screening has ended."
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "screeningId",
+          "stage",
+          "outcome",
+          "language",
+          "messages"
+        ],
+        "title": "Conversation",
+        "description": "The chat so far, nudges included, and where the screening stands."
+      },
+      "ConversationMessage": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sentat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "text",
+          "sentAt"
+        ],
+        "title": "ConversationMessage"
+      },
       "DisqualificationReason": {
         "type": "string",
         "enum": [
@@ -1241,6 +1356,14 @@
           "reason"
         ],
         "title": "RejectBody"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "applicant",
+          "agent"
+        ],
+        "title": "Role"
       },
       "ScheduleInterviewBody": {
         "properties": {

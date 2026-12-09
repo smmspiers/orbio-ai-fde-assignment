@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+/* Outside the phone-width chat column on wide screens. */
+body {
+  background-color: var(--color-stone-200);
+}

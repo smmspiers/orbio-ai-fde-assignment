@@ -19,6 +19,7 @@ from sazon.screening.application.errors import (
     ConcurrentUpdate,
     ScreeningNotFound,
 )
+from sazon.screening.application.queries.views import ConversationMessage, ConversationView
 from sazon.screening.domain.screening import Role, Screening
 from sazon.screening.domain.values import Location
 from sazon.shared_kernel.ids import ScreeningId
@@ -217,3 +218,25 @@ class FakeSummariser:
         if not self.available:
             raise AgentUnavailable
         return f"summary of {screening.id}"
+
+
+class InMemoryConversations:
+    """``ConversationReadModel`` over the fake database."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    async def find(self, screening_id: ScreeningId) -> ConversationView | None:
+        screening = self._store.screenings.get(screening_id)
+        if screening is None:
+            return None
+        return ConversationView(
+            screening_id=screening.id,
+            stage=screening.current_stage,
+            outcome=screening.outcome.kind if screening.outcome else None,
+            language=screening.language,
+            messages=tuple(
+                ConversationMessage(role=m.role, text=m.text, sent_at=m.sent_at)
+                for m in screening.transcript
+            ),
+        )

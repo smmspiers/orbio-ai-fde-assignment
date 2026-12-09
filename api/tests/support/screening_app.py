@@ -22,10 +22,12 @@ from sazon.screening.application.dto import (
 )
 from sazon.screening.application.ports.inbound import (
     EraseApplicantDataPort,
+    GetConversationPort,
     HandleApplicantMessagePort,
     SendDueNudgesPort,
     StartScreeningPort,
 )
+from sazon.screening.application.queries.get_conversation import GetConversation
 from sazon.screening.application.use_cases.erase_applicant_data import EraseApplicantData
 from sazon.screening.application.use_cases.handle_applicant_message import (
     HandleApplicantMessage,
@@ -50,6 +52,7 @@ from support.fakes import (
     FakeTemplates,
     FakeUnitOfWork,
     FixedClock,
+    InMemoryConversations,
     InMemoryPipeline,
     InMemoryScreenings,
     RecordingMessenger,
@@ -105,6 +108,9 @@ class ScreeningApp:
         )
         self.erase: EraseApplicantDataPort = EraseApplicantData(
             screenings=self.screenings, candidates=self.candidates, uow=self.uow, clock=self.clock
+        )
+        self.conversation: GetConversationPort = GetConversation(
+            conversations=InMemoryConversations(self.store)
         )
 
     async def new_screening(self) -> ScreeningId:

@@ -13,7 +13,11 @@ from sazon.screening.application.dto import (
     NudgeReport,
     StartScreeningRequest,
 )
-from sazon.screening.application.queries.views import ScreeningStatsView, StatsPeriod
+from sazon.screening.application.queries.views import (
+    ConversationView,
+    ScreeningStatsView,
+    StatsPeriod,
+)
 from sazon.shared_kernel.ids import ScreeningId
 
 
@@ -31,6 +35,12 @@ class SendDueNudgesPort(Protocol):
 
 class EraseApplicantDataPort(Protocol):
     async def execute(self, screening_id: ScreeningId) -> None: ...
+
+
+class GetConversationPort(Protocol):
+    async def execute(self, screening_id: ScreeningId) -> ConversationView:
+        """Raises ``ScreeningNotFound``."""
+        ...
 
 
 class GetScreeningStatsPort(Protocol):

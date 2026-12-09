@@ -49,10 +49,12 @@ from sazon.screening.adapters.outbound.llm.models import LlmAdapters, build_llm_
 from sazon.screening.adapters.outbound.message_templates import YamlMessageTemplates
 from sazon.screening.adapters.outbound.messaging import WebChatMessenger
 from sazon.screening.adapters.outbound.persistence.repository import SqlScreeningRepository
+from sazon.screening.adapters.outbound.read_model.conversation import SqlConversationReadModel
 from sazon.screening.adapters.outbound.read_model.screening_stats import SqlScreeningStatsReadModel
 from sazon.screening.adapters.outbound.service_areas import YamlServiceAreaDirectory
 from sazon.screening.adapters.outbound.system import SystemClock, Uuid7Ids
 from sazon.screening.application.ports.inbound import GetScreeningStatsPort
+from sazon.screening.application.queries.get_conversation import GetConversation
 from sazon.screening.application.queries.get_screening_stats import GetScreeningStats
 from sazon.screening.application.use_cases.erase_applicant_data import EraseApplicantData
 from sazon.screening.application.use_cases.handle_applicant_message import (
@@ -155,6 +157,7 @@ def screening_on(
         erase=EraseApplicantData(
             screenings=screenings, candidates=candidates, uow=uow, clock=clock
         ),
+        conversation=GetConversation(conversations=SqlConversationReadModel(sessions)),
     )
 
 

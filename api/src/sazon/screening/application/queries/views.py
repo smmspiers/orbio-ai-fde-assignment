@@ -1,4 +1,5 @@
-"""Read models for analytics: the raw counts the read model returns, and the stats built on them.
+"""Views for the Screening queries: the applicant's conversation, and analytics (the raw counts
+the read model returns, and the stats built on them).
 
 Analytics is counting, not a bounded context (APPROACH.md §3.2): no aggregates, no rules. The
 read model does the ``GROUP BY``s; ``GetScreeningStats`` turns the counts into rates and a funnel.
@@ -6,10 +7,37 @@ read model does the ``GROUP BY``s; ``GetScreeningStats`` turns the counts into r
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from sazon.screening.domain.criteria import Stage
 from sazon.screening.domain.outcome import DisqualificationReason, EscalationReason, OutcomeKind
+from sazon.screening.domain.screening import Role
+from sazon.shared_kernel.ids import ScreeningId
+from sazon.shared_kernel.language import Language
+
+# ── the applicant's conversation ─────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConversationMessage:
+    role: Role
+    text: str
+    sent_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConversationView:
+    """What the applicant's chat shows: the messages so far (nudges included) and where the
+    screening stands. Empty once the applicant's data is erased."""
+
+    screening_id: ScreeningId
+    stage: Stage
+    outcome: OutcomeKind | None
+    language: Language
+    messages: Sequence[ConversationMessage]
+
+
+# ── analytics ────────────────────────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

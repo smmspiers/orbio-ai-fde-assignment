@@ -131,6 +131,61 @@ export interface CityOutcomes {
   disqualified: number;
 }
 
+/**
+ * Where a screening is. Recorded with the outcome, which gives drop-off analytics.
+ */
+export type Stage = typeof Stage[keyof typeof Stage];
+
+
+export const Stage = {
+  consent: 'consent',
+  full_name: 'full_name',
+  drivers_licence: 'drivers_licence',
+  location: 'location',
+  availability: 'availability',
+  schedule: 'schedule',
+  experience: 'experience',
+  start_date: 'start_date',
+  recap: 'recap',
+} as const;
+
+export type OutcomeKind = typeof OutcomeKind[keyof typeof OutcomeKind];
+
+
+export const OutcomeKind = {
+  qualified: 'qualified',
+  disqualified: 'disqualified',
+  abandoned: 'abandoned',
+  escalated: 'escalated',
+  opted_out: 'opted_out',
+} as const;
+
+export type Role = typeof Role[keyof typeof Role];
+
+
+export const Role = {
+  applicant: 'applicant',
+  agent: 'agent',
+} as const;
+
+export interface ConversationMessage {
+  role: Role;
+  text: string;
+  sentAt: string;
+}
+
+/**
+ * The chat so far, nudges included, and where the screening stands.
+ */
+export interface Conversation {
+  screeningId: string;
+  stage: Stage;
+  /** Set once the screening has ended. */
+  outcome: OutcomeKind | null;
+  language: Language;
+  messages: ConversationMessage[];
+}
+
 export type DisqualificationReason = typeof DisqualificationReason[keyof typeof DisqualificationReason];
 
 
@@ -179,17 +234,6 @@ export interface NoteBody {
   text: string;
 }
 
-export type OutcomeKind = typeof OutcomeKind[keyof typeof OutcomeKind];
-
-
-export const OutcomeKind = {
-  qualified: 'qualified',
-  disqualified: 'disqualified',
-  abandoned: 'abandoned',
-  escalated: 'escalated',
-  opted_out: 'opted_out',
-} as const;
-
 export interface PipelineOverview {
   statusCounts: Partial<Record<PipelineStatus, number>>;
   cities: string[];
@@ -206,24 +250,6 @@ export interface RejectBody {
 export interface ScheduleInterviewBody {
   at: string;
 }
-
-/**
- * Where a screening is. Recorded with the outcome, which gives drop-off analytics.
- */
-export type Stage = typeof Stage[keyof typeof Stage];
-
-
-export const Stage = {
-  consent: 'consent',
-  full_name: 'full_name',
-  drivers_licence: 'drivers_licence',
-  location: 'location',
-  availability: 'availability',
-  schedule: 'schedule',
-  experience: 'experience',
-  start_date: 'start_date',
-  recap: 'recap',
-} as const;
 
 export interface StageDropOff {
   stage: Stage;
@@ -555,6 +581,156 @@ export const useStartScreening = <TError = HTTPValidationError,
       > => {
       return useMutation(getStartScreeningMutationOptions(options), queryClient);
     }
+
+export type getConversationResponse200 = {
+  data: Conversation
+  status: 200
+}
+
+export type getConversationResponse404 = {
+  data: void
+  status: 404
+}
+
+export type getConversationResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type getConversationResponseSuccess = (getConversationResponse200) & {
+  headers: Headers;
+};
+export type getConversationResponseError = (getConversationResponse404 | getConversationResponse422) & {
+  headers: Headers;
+};
+
+export type getConversationResponse = (getConversationResponseSuccess | getConversationResponseError)
+
+export const getGetConversationUrl = (screeningId: string,) => {
+
+
+
+
+  return `/api/screenings/${screeningId}`
+}
+
+/**
+ * The chat so far: for reopening the page, and for the nudges sent while the applicant was
+ * away. The screening id is unguessable and only ever given to that applicant.
+ * @summary Get Conversation
+ */
+export const getConversation = async (screeningId: string, options?: RequestInit): Promise<getConversationResponse> => {
+
+  const res = await fetch(getGetConversationUrl(screeningId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getConversationResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getConversationResponse
+}
+
+
+
+
+
+export const getGetConversationQueryKey = (screeningId: string,) => {
+    return [
+    `/api/screenings/${screeningId}`
+    ] as const;
+    }
+
+
+export const getGetConversationQueryOptions = <TData = Awaited<ReturnType<typeof getConversation>>, TError = void | HTTPValidationError>(screeningId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConversationQueryKey(screeningId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConversation>>> = ({ signal }) => getConversation(screeningId, { ...(signal ? { signal } : {}), ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: screeningId !== null && screeningId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetConversationQueryResult = NonNullable<Awaited<ReturnType<typeof getConversation>>>
+export type GetConversationQueryError = void | HTTPValidationError
+
+
+/**
+ * The chat so far: for reopening the page, and for the nudges sent while the applicant was
+ * away. The screening id is unguessable and only ever given to that applicant.
+ * @summary Get Conversation
+ */
+export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = void | HTTPValidationError>(
+ screeningId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConversation>>,
+          TError,
+          Awaited<ReturnType<typeof getConversation>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The chat so far: for reopening the page, and for the nudges sent while the applicant was
+ * away. The screening id is unguessable and only ever given to that applicant.
+ * @summary Get Conversation
+ */
+export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = void | HTTPValidationError>(
+ screeningId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConversation>>,
+          TError,
+          Awaited<ReturnType<typeof getConversation>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The chat so far: for reopening the page, and for the nudges sent while the applicant was
+ * away. The screening id is unguessable and only ever given to that applicant.
+ * @summary Get Conversation
+ */
+export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = void | HTTPValidationError>(
+ screeningId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The chat so far: for reopening the page, and for the nudges sent while the applicant was
+ * away. The screening id is unguessable and only ever given to that applicant.
+ * @summary Get Conversation
+ */
+export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = void | HTTPValidationError>(
+ screeningId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetConversationQueryOptions(screeningId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type sendApplicantMessageResponse200 = {
   data: ScreeningTurn

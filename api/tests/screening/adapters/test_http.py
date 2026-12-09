@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -37,7 +38,10 @@ def chat_api(screening: ScreeningUseCases) -> TestClient:
 
 def wired(screening_app: ScreeningApp) -> ScreeningUseCases:
     return ScreeningUseCases(
-        start=screening_app.start, handle_message=screening_app.handle, erase=screening_app.erase
+        start=screening_app.start,
+        handle_message=screening_app.handle,
+        erase=screening_app.erase,
+        conversation=screening_app.conversation,
     )
 
 
@@ -125,6 +129,32 @@ def test_a_message_to_an_unknown_screening_is_not_found(client: TestClient) -> N
     assert response.status_code == 404
 
 
+async def test_the_conversation_so_far_includes_nudges(
+    client: TestClient, screening_app: ScreeningApp
+) -> None:
+    screening_id = start(client)
+    screening_app.extractor.next = extraction(gives_consent=True)
+    client.post(f"/api/screenings/{screening_id}/messages", json={"text": "¡sí!"})
+    screening_app.clock.advance(timedelta(hours=3))
+    await screening_app.send_due_nudges.execute()
+
+    response = client.get(f"/api/screenings/{screening_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["stage"], body["outcome"], body["language"]) == ("full_name", None, "es")
+    assert [(m["role"], m["text"]) for m in body["messages"]][1:] == [
+        ("applicant", "¡sí!"),
+        ("agent", "reply[es]: Ask"),
+        ("agent", "nudge 1[es]"),
+    ]
+    assert body["messages"][0]["sentAt"].startswith("20")
+
+
+def test_an_unknown_conversation_is_not_found(client: TestClient) -> None:
+    assert client.get(f"/api/screenings/{UUID(int=404)}").status_code == 404
+
+
 def test_a_message_after_erasure_is_a_conflict(client: TestClient) -> None:
     screening_id = start(client)
     assert client.delete(f"/api/screenings/{screening_id}/personal-data").status_code == 204
@@ -170,7 +200,12 @@ def test_the_app_publishes_the_chat_api_in_its_schema(tmp_path: Path) -> None:
     operations = {
         op["operationId"] for path in app.openapi()["paths"].values() for op in path.values()
     }
-    assert {"startScreening", "sendApplicantMessage", "eraseApplicantData"} <= operations
+    assert {
+        "startScreening",
+        "getConversation",
+        "sendApplicantMessage",
+        "eraseApplicantData",
+    } <= operations
 
 
 def test_without_an_llm_key_the_chat_says_so(

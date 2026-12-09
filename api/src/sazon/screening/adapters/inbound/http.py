@@ -13,7 +13,7 @@ the model holds no thread.
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -29,11 +29,16 @@ from sazon.screening.application.dto import (
 from sazon.screening.application.errors import ConcurrentUpdate, ScreeningNotFound
 from sazon.screening.application.ports.inbound import (
     EraseApplicantDataPort,
+    GetConversationPort,
     GetScreeningStatsPort,
     HandleApplicantMessagePort,
     StartScreeningPort,
 )
-from sazon.screening.application.queries.views import ScreeningStatsView, StatsPeriod
+from sazon.screening.application.queries.views import (
+    ConversationView,
+    ScreeningStatsView,
+    StatsPeriod,
+)
 from sazon.screening.domain.criteria import Stage
 from sazon.screening.domain.errors import ScreeningClosed
 from sazon.screening.domain.outcome import (
@@ -41,6 +46,7 @@ from sazon.screening.domain.outcome import (
     EscalationReason,
     OutcomeKind,
 )
+from sazon.screening.domain.screening import Role
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -54,6 +60,7 @@ class ScreeningUseCases:
     start: StartScreeningPort
     handle_message: HandleApplicantMessagePort
     erase: EraseApplicantDataPort
+    conversation: GetConversationPort
 
 
 # ── schemas: the public API contract (camelCase on the wire) ─────────────────────────────────
@@ -89,6 +96,35 @@ class ScreeningTurn(_Schema):
         )
 
 
+class ConversationMessage(_Schema):
+    role: Role
+    text: str
+    sent_at: datetime
+
+
+class Conversation(_Schema):
+    """The chat so far, nudges included, and where the screening stands."""
+
+    screening_id: UUID
+    stage: Stage
+    outcome: OutcomeKind | None = Field(description="Set once the screening has ended.")
+    language: Language
+    messages: list[ConversationMessage]
+
+    @classmethod
+    def of(cls, view: ConversationView) -> Conversation:
+        return cls(
+            screening_id=view.screening_id,
+            stage=view.stage,
+            outcome=view.outcome,
+            language=view.language,
+            messages=[
+                ConversationMessage(role=m.role, text=m.text, sent_at=m.sent_at)
+                for m in view.messages
+            ],
+        )
+
+
 # ── routes ───────────────────────────────────────────────────────────────────────────────────
 
 
@@ -118,6 +154,16 @@ async def start_screening(body: StartScreeningBody, screening: UseCases) -> Scre
     """Open a screening. The reply is the fixed greeting: AI disclosure and consent request."""
     result = await screening.start.execute(StartScreeningRequest(language=body.language))
     return ScreeningTurn.of(result)
+
+
+@router.get("/{screening_id}", operation_id="getConversation", responses={**NOT_FOUND})
+async def get_conversation(screening_id: UUID, screening: UseCases) -> Conversation:
+    """The chat so far: for reopening the page, and for the nudges sent while the applicant was
+    away. The screening id is unguessable and only ever given to that applicant."""
+    try:
+        return Conversation.of(await screening.conversation.execute(ScreeningId(screening_id)))
+    except ScreeningNotFound as missing:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "screening not found") from missing
 
 
 @router.post(

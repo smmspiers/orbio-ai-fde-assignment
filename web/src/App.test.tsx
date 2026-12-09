@@ -9,10 +9,7 @@ test("home links to the candidate chat and recruiter dashboard", () => {
       <App />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("link", { name: "Candidate chat" })).toHaveAttribute(
-    "href",
-    "/apply/demo",
-  );
+  expect(screen.getByRole("link", { name: "Candidate chat" })).toHaveAttribute("href", "/apply");
   expect(screen.getByRole("link", { name: "Recruiter dashboard" })).toHaveAttribute(
     "href",
     "/recruiter",

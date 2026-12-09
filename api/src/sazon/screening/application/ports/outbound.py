@@ -15,7 +15,11 @@ from sazon.screening.application.dto import (
     QualifiedApplicant,
     ReplyContext,
 )
-from sazon.screening.application.queries.views import ScreeningCounts, StatsPeriod
+from sazon.screening.application.queries.views import (
+    ConversationView,
+    ScreeningCounts,
+    StatsPeriod,
+)
 from sazon.screening.domain.screening import Screening
 from sazon.screening.domain.values import Location
 from sazon.shared_kernel.ids import ScreeningId
@@ -152,6 +156,12 @@ class IdGenerator(Protocol):
 
 
 # ── read models: the read side's ports, one per query service ────────────────────────────────
+
+
+class ConversationReadModel(Protocol):
+    async def find(self, screening_id: ScreeningId) -> ConversationView | None:
+        """None when there's no such screening."""
+        ...
 
 
 class ScreeningStatsReadModel(Protocol):
