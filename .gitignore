@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local data and secrets
+*.db
+*.sqlite3
+.env
+.env.*
+!.env.example
+
+# Eval run outputs
+api/evals/results/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

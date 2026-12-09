@@ -1,0 +1,93 @@
+[project]
+name = "sazon-api"
+version = "0.1.0"
+description = "Grupo Sazón candidate screening agent: backend API (hexagonal + DDD)."
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "alembic>=1.20.1",
+    "apscheduler>=3.11.3",
+    "fastapi>=0.166.0",
+    "pydantic-ai-slim[anthropic,google,openai]>=2.80.0",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.4",
+    "rapidfuzz>=3.14.7",
+    "sqlalchemy[asyncio]>=2.1.10", # greenlet, for the async session
+    "sqlmodel>=0.0.50",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "sazon"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers"]
+
+# ── Architecture rules, enforced by `lint-imports` (see APPROACH.md §3.1 and §3.7) ──
+[tool.importlinter]
+root_packages = ["sazon"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Screening: adapters -> application -> domain"
+type = "layers"
+layers = [
+  "sazon.screening.adapters",
+  "sazon.screening.application",
+  "sazon.screening.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Recruitment: adapters -> application -> domain"
+type = "layers"
+layers = [
+  "sazon.recruitment.adapters",
+  "sazon.recruitment.application",
+  "sazon.recruitment.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and application layers are framework-free"
+type = "forbidden"
+source_modules = [
+  "sazon.screening.domain",
+  "sazon.screening.application",
+  "sazon.recruitment.domain",
+  "sazon.recruitment.application",
+  "sazon.shared_kernel",
+]
+forbidden_modules = [
+  "sazon.platform",
+  "fastapi",
+  "starlette",
+  "pydantic",
+  "pydantic_ai",
+  "pydantic_settings",
+  "sqlmodel",
+  "sqlalchemy",
+  "alembic",
+  "yaml",
+]
+
+[[tool.importlinter.contracts]]
+name = "Bounded contexts are independent"
+type = "independence"
+modules = ["sazon.screening", "sazon.recruitment"]
+# The adapter below doesn't exist yet; don't fail while it's missing.
+unmatched_ignore_imports_alerting = "none"
+ignore_imports = [
+  # The one permitted crossing: Screening's CandidatePipeline adapter -> Recruitment's inbound port.
+  "sazon.screening.adapters.outbound.candidate_pipeline -> sazon.recruitment.application.ports.inbound",
+]
+
+[[tool.importlinter.contracts]]
+name = "Shared kernel depends on nothing in the app"
+type = "forbidden"
+source_modules = ["sazon.shared_kernel"]
+forbidden_modules = ["sazon.screening", "sazon.recruitment", "sazon.platform", "sazon.bootstrap", "sazon.main"]

@@ -1,0 +1,1 @@
+"""Recruitment outbound adapters."""

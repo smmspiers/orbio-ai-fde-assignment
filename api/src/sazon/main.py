@@ -1,0 +1,46 @@
+"""FastAPI application factory.
+
+Run with: ``uvicorn sazon.main:create_app --factory --reload``.
+Each bounded context contributes its own router from ``<context>.adapters.inbound.http``;
+they are mounted under ``/api`` here.
+"""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from sazon.bootstrap import build
+from sazon.platform.settings import Settings, get_settings
+
+
+class Health(BaseModel):
+    status: str
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    container = build(settings or get_settings())
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        yield
+        await container.engine.dispose()
+
+    app = FastAPI(title="Grupo Sazón Screening API", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=container.settings.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    api = APIRouter(prefix="/api")
+
+    @api.get("/health", tags=["platform"], operation_id="health")
+    async def health() -> Health:
+        return Health(status="ok")
+
+    app.include_router(api)
+    return app

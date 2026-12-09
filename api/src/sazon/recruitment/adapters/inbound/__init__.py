@@ -1,0 +1,1 @@
+"""Recruitment inbound adapters (HTTP)."""

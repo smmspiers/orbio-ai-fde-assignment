@@ -300,7 +300,7 @@ The alternative is eventual consistency: save the Screening, then create the Can
 
 ```
 /
-  pyproject.toml          # uv workspace root: [tool.uv.workspace] members = ["api"]; shared dev tools (ruff, mypy, pytest)
+  pyproject.toml          # uv workspace root: [tool.uv.workspace] members = ["api"]; shared dev tools (ruff, ty, pytest)
   uv.lock
   pnpm-workspace.yaml     # packages: ["web"]
   package.json            # root scripts: dev (api + web together), gen:api-types, lint, test
@@ -312,7 +312,7 @@ The alternative is eventual consistency: save the Screening, then create the Can
 
 The two halves are linked by **one generated contract**:
 - `api` exports its OpenAPI schema.
-- `pnpm gen:api-types` turns it into `web/src/api/types.ts`.
+- `pnpm gen:api-types` turns it into `web/src/api/generated.ts` with Orval: typed fetch functions plus TanStack Query hooks.
 - CI regenerates the types and fails if the result differs from what's committed, so the frontend can't drift from the API.
 
 **The `api/` directory:**
@@ -417,7 +417,8 @@ api/
   - `/apply/:id`: a mobile-first candidate chat that looks like WhatsApp. It streams replies over SSE or WebSocket.
   - `/recruiter`: the dashboard. Candidate table with filters, a detail view (summary, extracted fields, transcript), actions (advance, reject, notes) and an analytics page.
   - TanStack Query for data fetching, and Tailwind + shadcn/ui so it looks finished without spending long on design.
-  - **TypeScript types are generated from FastAPI's OpenAPI schema** (`openapi-typescript`). The HTTP adapter's Pydantic schemas are then the single source of truth for the API contract, and the frontend can't drift from the backend.
+  - **The API client is generated from FastAPI's OpenAPI schema with Orval**: typed fetch functions and TanStack Query hooks. The HTTP adapter's Pydantic schemas are then the single source of truth for the API contract, and the frontend can't drift from the backend. (Orval rather than `openapi-typescript`, because TypeScript 7 is the native compiler with no JavaScript API, and `openapi-typescript` depends on that API.)
+  - **TypeScript 7** for type checking, **Biome** for linting and formatting (typescript-eslint doesn't support TypeScript 7 yet), and Vitest + Testing Library for tests.
 - **Storage: SQLModel + Alembic** in the persistence adapter, on SQLite now and Postgres later.
   - **Async end to end.** Endpoints are `async def`, the I/O ports (repositories, read models, LLM agents, messenger) are coroutines, and the adapters use SQLModel's `AsyncSession` over `aiosqlite` (`psycopg` async on Postgres). A conversation turn spends most of its time waiting on two LLM calls, and async waits without holding a worker thread. The domain stays synchronous: it does no I/O.
   - Settings and Alembic keep the plain database URL; `make_engine` switches it to the async driver. SQLite runs without a connection pool, because a pooled connection belongs to the event loop that opened it, and the tests and evals drive one database from more than one loop.
@@ -427,7 +428,8 @@ api/
   - Because SQLModel sits on SQLAlchemy, anything it doesn't cover (some async or relationship typing cases) can drop down to SQLAlchemy inside the same adapter.
   - There are tables for the screening, its messages, the answers (also stored as JSON) and the candidate. A `version` column supports optimistic locking. The query services read these same tables; there are no extra read tables.
 - **LLM layer: PydanticAI**, used only inside the `llm` outbound adapter. See section 2b.
-- **Architecture checks: `import-linter`** in CI. Also `mypy --strict`, `ruff` and `pytest`.
+- **Architecture checks: `import-linter`** in CI. Also `ty` (Astral's type checker), `ruff` and `pytest`.
+- **Toolchain pinned with proto** (`.prototools`): Python 3.15, Node 26, pnpm 12, uv 0.13.
 - **Scheduler: APScheduler** (or a simple polling loop) for re-engagement.
 
 ## 4. Data model (screening fields)

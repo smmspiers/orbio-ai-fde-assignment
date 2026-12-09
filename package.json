@@ -1,0 +1,24 @@
+{
+  "name": "orbio-ai-fde-assignment",
+  "private": true,
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=26.15.0"
+  },
+  "scripts": {
+    "dev": "pnpm run --parallel \"/^dev:/\"",
+    "dev:api": "uv run --package sazon-api uvicorn sazon.main:create_app --factory --reload --reload-dir api/src",
+    "dev:web": "pnpm --filter web dev",
+    "gen:api-types": "uv run --package sazon-api python -m sazon.export_openapi web/openapi.json && pnpm --filter web gen:api-types",
+    "lint": "biome check . && uv run ruff check && uv run ruff format --check && pnpm lint:imports",
+    "lint:imports": "cd api && uv run lint-imports",
+    "format": "biome check --write . && uv run ruff format && uv run ruff check --fix",
+    "typecheck": "uv run ty check && pnpm --filter web typecheck",
+    "test": "uv run pytest api && pnpm --filter web test",
+    "build": "pnpm --filter web build",
+    "check": "pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10"
+  }
+}
