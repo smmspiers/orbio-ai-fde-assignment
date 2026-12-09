@@ -6,6 +6,7 @@ calls (latency matters, and the domain does the reasoning) and the fixed instruc
 cached; the summary isn't latency-sensitive and gets ``medium``.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -14,7 +15,7 @@ from pydantic_ai.models.anthropic import AnthropicModelSettings
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.settings import ModelSettings
 
-from sazon.platform.settings import Settings
+from sazon.platform.settings import Settings, export_provider_keys
 from sazon.screening.adapters.outbound.llm.extractor import LlmMessageExtractor
 from sazon.screening.adapters.outbound.llm.reply_writer import LlmReplyWriter
 from sazon.screening.adapters.outbound.llm.summariser import LlmScreeningSummariser
@@ -30,9 +31,18 @@ class LlmAdapters:
     summariser: LlmScreeningSummariser
 
 
-def build_llm_adapters(settings: Settings) -> LlmAdapters:
-    def model(override: str | None) -> Model:
-        return build_model(override or settings.llm_model, settings.llm_fallback_model)
+type AgentRole = Literal["extraction", "reply", "summary"]
+
+
+def build_llm_adapters(
+    settings: Settings, *, wrap: Callable[[AgentRole, Model], Model] | None = None
+) -> LlmAdapters:
+    """``wrap`` lets a caller decorate each agent's model, e.g. the evals meter usage and cost."""
+    export_provider_keys(settings)
+
+    def model(override: str | None, role: AgentRole) -> Model:
+        built = build_model(override or settings.llm_model, settings.llm_fallback_model)
+        return wrap(role, built) if wrap else built
 
     def tuned(override: str | None, effort: Literal["low", "medium"]) -> ModelSettings:
         return model_settings(
@@ -45,9 +55,13 @@ def build_llm_adapters(settings: Settings) -> LlmAdapters:
         settings.llm_summary_model,
     )
     return LlmAdapters(
-        extractor=LlmMessageExtractor(model(extraction), settings=tuned(extraction, "low")),
-        reply_writer=LlmReplyWriter(model(reply), settings=tuned(reply, "low")),
-        summariser=LlmScreeningSummariser(model(summary), settings=tuned(summary, "medium")),
+        extractor=LlmMessageExtractor(
+            model(extraction, "extraction"), settings=tuned(extraction, "low")
+        ),
+        reply_writer=LlmReplyWriter(model(reply, "reply"), settings=tuned(reply, "low")),
+        summariser=LlmScreeningSummariser(
+            model(summary, "summary"), settings=tuned(summary, "medium")
+        ),
     )
 
 

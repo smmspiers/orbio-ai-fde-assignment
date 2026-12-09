@@ -16,6 +16,7 @@
     "typecheck": "uv run ty check && pnpm --filter web typecheck",
     "test": "uv run pytest api && pnpm --filter web test",
     "build": "pnpm --filter web build",
+    "eval": "cd api && uv run python -m evals",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

@@ -1,6 +1,7 @@
 """The composition root: the whole app wired as in production, with PydanticAI's test model."""
 
 import logging
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from sazon.bootstrap import build
 from sazon.main import create_app
-from sazon.platform.settings import Settings
+from sazon.platform.settings import Settings, export_provider_keys
 from support.database import migrate
 
 
@@ -54,3 +55,22 @@ def test_with_an_llm_the_whole_chat_is_wired(app: TestClient) -> None:
     assert erased.status_code == 204
     stats = app.get("/api/analytics/screenings").json()
     assert (stats["started"], stats["outcomes"]["opted_out"]) == (1, 1)
+
+
+def test_provider_keys_come_from_the_env_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "SAZON_LLM_MODEL=x\nANTHROPIC_API_KEY=from-file\nOPENAI_API_KEY=from-file\n"
+    )
+    monkeypatch.setattr(Settings, "model_config", Settings.model_config | {"env_file": env_file})
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")  # so the test's changes are undone afterwards
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.setenv("OPENAI_API_KEY", "from-environment")
+
+    export_provider_keys(Settings())
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "from-file"
+    assert os.environ["OPENAI_API_KEY"] == "from-environment"  # the environment wins
+    assert "SAZON_LLM_MODEL" not in os.environ

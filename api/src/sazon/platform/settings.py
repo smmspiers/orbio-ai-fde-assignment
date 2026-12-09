@@ -1,13 +1,23 @@
-"""Application settings, read from environment variables (prefix ``SAZON_``) or a ``.env`` file."""
+"""Application settings, read from environment variables (prefix ``SAZON_``) or the repository's
+``.env`` file. The environment wins over the file.
+"""
 
+import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
+from dotenv import dotenv_values
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ENV_FILE = Path(__file__).resolve().parents[4] / ".env"  # the repository root, wherever we run
+
+# Provider credentials PydanticAI reads from the environment, e.g. ANTHROPIC_API_KEY.
+_PROVIDER_KEY = re.compile(r"[A-Z][A-Z0-9_]*_API_KEY")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SAZON_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="SAZON_", env_file=ENV_FILE, extra="ignore")
 
     database_url: str = "sqlite:///./sazon.db"
     # DBOS system database (workflow checkpoints + schedules). SQLite for the build,
@@ -31,6 +41,18 @@ class Settings(BaseSettings):
     # Linked from the greeting, next to the consent request. Placeholder until the client's
     # privacy notice exists.
     privacy_url: str = "https://gruposazon.example/privacidad"
+
+
+def export_provider_keys(settings: Settings) -> None:
+    """Copy provider API keys from the ``.env`` file into the environment, where PydanticAI's
+    providers look for them; a key already in the environment is left alone.
+    """
+    env_file = settings.model_config.get("env_file")
+    if not isinstance(env_file, Path) or not env_file.is_file():
+        return
+    for name, value in dotenv_values(env_file).items():
+        if value and _PROVIDER_KEY.fullmatch(name):
+            os.environ.setdefault(name, value)
 
 
 @lru_cache

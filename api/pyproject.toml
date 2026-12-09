@@ -11,6 +11,7 @@ dependencies = [
     "fastapi>=0.166.0",
     "pydantic-ai-slim[anthropic,google,openai]>=2.80.0",
     "pydantic-settings>=2.16.4",
+    "python-dotenv>=1.2.4",
     "pyyaml>=6.0.4",
     "rapidfuzz>=3.14.7",
     "sqlalchemy[asyncio]>=2.1.10", # greenlet, for the async session
@@ -31,7 +32,7 @@ addopts = ["--import-mode=importlib", "--strict-markers"]
 asyncio_mode = "auto" # `async def` tests and fixtures run on an event loop, no marker needed
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error:coroutine .* was never awaited:RuntimeWarning"] # a missed await fails
-pythonpath = ["tests"] # makes tests/support importable as `support`
+pythonpath = ["tests", "."] # `support` (tests/support) and `evals` importable
 
 # ── Architecture rules, enforced by `lint-imports` (see APPROACH.md §3.1 and §3.7) ──
 [tool.importlinter]
