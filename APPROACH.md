@@ -210,7 +210,7 @@ It enforces these invariants:
 
 **Why the transcript is inside `Screening` rather than its own aggregate.** The answers and the messages change together on every turn, and a screening's lifecycle ends that conversation. Two things that are always changed together, under the same rules, are one aggregate. Size isn't a concern: a screening is about 30 short messages.
 
-**Value objects:** `FullName`, `LicenceStatus`, `Location(country, city, zone)`, `Availability` (a set), `SchedulePreference` (a set), `DeliveryExperience(years, platforms)`, `StartDate`, `Language`, `Consent`, `Answer[T](value, raw_quote, confidence)`, `Outcome`, `DisqualificationReason`. **Entity inside the aggregate:** `Message(role, text, language, sent_at)`.
+**Value objects:** `FullName`, `DriversLicence`, `Location(city, served, country, zone)`, `Availability` (a set), `SchedulePreference` (a set of shifts), `DeliveryExperience(years, platforms)`, `StartDate`, `Language`, `Answer(value, raw_quote, confidence)`, `Outcome`, `DisqualificationReason`, `EscalationReason`. Each answer value knows its own criterion, so an answer can't be filed under the wrong one. **Entity inside the aggregate:** `Message(role, text, sent_at, language)`.
 
 **Domain services and policies** (pure functions):
 - **`ScreeningFlow`** decides the next action from the aggregate's state: `Ask(criterion)`, `Clarify(criterion, reason)`, `ConfirmRecap`, `Close(outcome)` or `Escalate`. **This is the state machine from section 2.**
