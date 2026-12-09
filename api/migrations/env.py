@@ -1,23 +1,34 @@
 """Alembic environment: migrates the single SQLModel metadata shared by all contexts.
 
-The database URL comes from application settings (``SAZON_DATABASE_URL``), not alembic.ini.
-As persistence adapters add tables, import their table modules below so autogenerate sees them.
+The database URL comes from application settings (``SAZON_DATABASE_URL``), not alembic.ini,
+unless the caller already set one (the migration tests point it at a temporary database).
+Each persistence adapter's table module is imported below so autogenerate sees its tables.
 """
 
 from logging.config import fileConfig
+from typing import Any
 
 from alembic import context
+from alembic.autogenerate.api import AutogenContext
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
+import sazon.screening.adapters.outbound.persistence.tables  # noqa: F401 - registers tables
+from sazon.platform.db import UtcDateTime
 from sazon.platform.settings import get_settings
 
-# Table modules are imported here as they are created, e.g.:
-# import sazon.screening.adapters.outbound.persistence.tables
-# import sazon.recruitment.adapters.outbound.persistence.tables
-
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", get_settings().database_url)
+
+
+def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | bool:
+    """Write ``UtcDateTime`` columns as plain ``sa.DateTime(timezone=True)`` in migrations, so
+    migration files don't import application code."""
+    if type_ == "type" and isinstance(obj, UtcDateTime):
+        return "sa.DateTime(timezone=True)"
+    return False
+
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -32,6 +43,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         render_as_batch=True,  # SQLite needs batch mode for ALTER TABLE
+        render_item=render_item,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -45,7 +57,10 @@ def run_migrations_online() -> None:
     )
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata, render_as_batch=True
+            connection=connection,
+            target_metadata=target_metadata,
+            render_as_batch=True,
+            render_item=render_item,
         )
         with context.begin_transaction():
             context.run_migrations()
