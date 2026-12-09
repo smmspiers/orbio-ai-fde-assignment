@@ -27,7 +27,7 @@ from sazon.screening.adapters.outbound.llm.models import (
     model_settings,
 )
 from sazon.screening.adapters.outbound.llm.prompts import reply_prompt
-from sazon.screening.adapters.outbound.llm.reply_writer import LlmReplyWriter
+from sazon.screening.adapters.outbound.llm.reply_writer import SYSTEM_NAME, LlmReplyWriter
 from sazon.screening.adapters.outbound.llm.summariser import LlmScreeningSummariser
 from sazon.screening.application.dto import (
     ExperienceProposal,
@@ -40,7 +40,7 @@ from sazon.screening.application.dto import (
 from sazon.screening.application.errors import AgentUnavailable
 from sazon.screening.domain.criteria import ClarificationReason, Criterion
 from sazon.screening.domain.screening import Accepted, ClarificationNeeded, Screening
-from sazon.screening.domain.values import Confidence
+from sazon.screening.domain.values import Answer, Confidence, SchedulePreference, Shift
 from sazon.shared_kernel.language import Language
 from support.screening_builders import NOW, licence, name, new_screening
 
@@ -153,7 +153,7 @@ async def test_the_extractor_is_told_what_was_asked_today_and_the_conversation()
     prompt = model.prompt
     assert "2026-12-09 (Wednesday)" in prompt
     assert "What the assistant just asked: whether they have a valid driver's licence" in prompt
-    assert "full_name: Ana García" in prompt
+    assert "name: Ana García" in prompt
     assert "Assistant: ¿Tienes carnet de conducir?" in prompt
     assert prompt.endswith("<latest_message>\nsí\n</latest_message>")
 
@@ -205,7 +205,7 @@ async def test_the_reply_writer_is_told_what_happened_and_what_to_ask() -> None:
 
     assert reply == "¡Genial! ¿En qué ciudad o barrio te gustaría trabajar?"
     assert "Write in: Spanish" in model.prompt
-    assert "Accepted: drivers_licence" in model.prompt
+    assert "Accepted: driver's licence, recorded as: yes" in model.prompt
     assert model.prompt.endswith("Now: ask for which city or neighbourhood they'd work in")
 
 
@@ -223,8 +223,9 @@ async def test_the_reply_writer_gets_the_approved_faq_answer() -> None:
         "Genial. " * 50 + "¿Dónde vives?",
         "**Genial**, ¿dónde vives?",
         "   ",
+        "Perfecto, tu start_date queda anotado. ¿Dónde vives?",
     ],
-    ids=["two questions", "too long", "markdown", "empty"],
+    ids=["two questions", "too long", "markdown", "empty", "system name"],
 )
 async def test_a_reply_that_breaks_the_chat_rules_is_sent_back(bad: str) -> None:
     model = Scripted(text(bad), text("Genial, ¿dónde vives?"))
@@ -235,6 +236,19 @@ async def test_a_reply_that_breaks_the_chat_rules_is_sent_back(bad: str) -> None
 async def test_a_reply_outage_is_reported_as_agent_unavailable() -> None:
     with pytest.raises(AgentUnavailable):
         await LlmReplyWriter(Scripted(outage).model).write(reply_context())
+
+
+def test_replies_are_told_the_values_recorded_in_plain_words() -> None:
+    screening = new_screening()
+    screening.record_answer(name(), now=NOW)
+    shifts = SchedulePreference(frozenset({Shift.AFTERNOON, Shift.EVENING}))
+    screening.record_answer(Answer(shifts, raw_quote="de tarde a noche"), now=NOW)
+    effects = (Accepted(Criterion.SCHEDULE, Confidence.HIGH, corrected=False),)
+
+    prompt = reply_prompt(ReplyContext.of(screening, effects))
+
+    assert "Accepted: preferred shifts, recorded as: afternoon and evening" in prompt
+    assert not SYSTEM_NAME.search(prompt)  # no system names reach the writer
 
 
 def test_closing_and_clarifying_prompts_carry_the_reason() -> None:
@@ -249,7 +263,7 @@ def test_closing_and_clarifying_prompts_carry_the_reason() -> None:
     clarify = reply_prompt(
         ReplyContext.of(new_screening(), (ClarificationNeeded(Criterion.FULL_NAME, reason),))
     )
-    assert "Not accepted: full_name (we need at least one surname too)" in clarify
+    assert "Not accepted: name (we need at least one surname too)" in clarify
 
 
 # ── summariser ───────────────────────────────────────────────────────────────────────────────
@@ -259,7 +273,7 @@ async def test_the_summariser_writes_from_the_answers_and_transcript() -> None:
     model = Scripted(text("Ana García tiene carnet y puede empezar pronto."))
     summary = await LlmScreeningSummariser(model.model).summarise(conversation("sí, tengo"))
     assert summary == "Ana García tiene carnet y puede empezar pronto."
-    assert "full_name: Ana García" in model.prompt
+    assert "name: Ana García" in model.prompt
     assert "Applicant: sí, tengo" in model.prompt
 
 

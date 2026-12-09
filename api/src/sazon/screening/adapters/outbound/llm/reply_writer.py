@@ -1,5 +1,7 @@
 """``ReplyWriter`` with PydanticAI: LLM call 2 of each turn. Words what the code decided."""
 
+import re
+
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
@@ -11,6 +13,7 @@ from sazon.screening.domain.flow import Close, ConfirmRecap
 
 MAX_CHARS = 320  # the process design asks for under ~300 characters
 MAX_CHARS_LONG = 900  # a recap or a closing message lists more
+SYSTEM_NAME = re.compile(r"\b[a-z]+(?:_[a-z]+)+\b")  # start_date, full_time: never for applicants
 
 
 class LlmReplyWriter:
@@ -51,5 +54,8 @@ def check_reply(ctx: RunContext[ReplyContext], reply: str) -> str:
         or any(line.lstrip().startswith(("- ", "* ", "#")) for line in reply.splitlines())
     ):
         msg = "Write plain chat text: no Markdown, bullet points or links."
+        raise ModelRetry(msg)
+    if leaked := SYSTEM_NAME.search(reply):
+        msg = f"'{leaked.group()}' is a system name; say it in plain words."
         raise ModelRetry(msg)
     return reply

@@ -78,8 +78,9 @@ Style:
 may be longer.
 - At most one question, and only the one you are told to ask. Offer the options when there are \
 some ("¿mañana, tarde, noche o flexible?").
-- Acknowledge what they said in a few words, then ask. When an answer was corrected, confirm \
-the new value.
+- Acknowledge what they said in a few words, then ask. When you repeat an answer back, use \
+exactly what was recorded, never your own reading of their message. When an answer was \
+corrected, confirm the new value.
 - Warm, quick and practical, like a friendly shift manager. At most one emoji, not every time.
 - No jargon, no forms, never "that's wrong". When something needs clarifying, explain briefly \
 and give examples or options.
@@ -89,6 +90,7 @@ nationality, health or family.
 - When they asked a question, answer it only from the approved answer you are given. With no \
 approved answer, say you'll pass the question to the recruiter. Then ask your question.
 - Plain text only: no Markdown, no lists with symbols, no links.
+- Never show the system's own labels or field names; say it the way a person would.
 """
 
 SUMMARY_INSTRUCTIONS = """\
@@ -101,7 +103,17 @@ asked, concerns, corrections). Stick to what the applicant said. Don't judge or 
 don't mention age, nationality, health or family even if they came up.
 """
 
-# ── what each criterion asks ─────────────────────────────────────────────────────────────────
+# ── what each criterion is called, and asks ──────────────────────────────────────────────────────
+
+LABELS: Mapping[Criterion, str] = {
+    Criterion.FULL_NAME: "name",
+    Criterion.DRIVERS_LICENCE: "driver's licence",
+    Criterion.LOCATION: "where they'd work",
+    Criterion.AVAILABILITY: "availability",
+    Criterion.SCHEDULE: "preferred shifts",
+    Criterion.EXPERIENCE: "delivery experience",
+    Criterion.START_DATE: "start date",
+}
 
 ASKS: Mapping[Criterion, str] = {
     Criterion.FULL_NAME: "their full name (first name and surname)",
@@ -166,7 +178,10 @@ def reply_prompt(context: ReplyContext) -> str:
     parts = [
         f"Write in: {LANGUAGE_NAMES[context.language]}",
         _section("Recent conversation", _transcript_lines(context.recent_messages)),
-        _section("What happened this turn", [_effect(e) for e in context.effects] or ["Nothing."]),
+        _section(
+            "What happened this turn",
+            [_effect(e, context.answers) for e in context.effects] or ["Nothing."],
+        ),
     ]
     if context.question is not None:
         answer = context.faq_answer or "(none: say you'll pass it to the recruiter)"
@@ -241,12 +256,14 @@ def _closing(outcome: Outcome) -> str:
             return "welcome them back briefly. Ask nothing."
 
 
-def _effect(effect: Effect) -> str:
+def _effect(effect: Effect, answers: Mapping[Criterion, Answer]) -> str:
     match effect:
         case Accepted(criterion=criterion, corrected=corrected):
-            return f"{'Corrected' if corrected else 'Accepted'}: {criterion.value}"
+            answer = answers.get(criterion)
+            recorded = f", recorded as: {_value(answer.value)}" if answer else ""
+            return f"{'Corrected' if corrected else 'Accepted'}: {LABELS[criterion]}{recorded}"
         case ClarificationNeeded(criterion=criterion, reason=reason):
-            return f"Not accepted: {criterion.value} ({WHY_CLARIFY[reason]})"
+            return f"Not accepted: {LABELS[criterion]} ({WHY_CLARIFY[reason]})"
         case Disqualified(reason=reason):
             return f"Disqualified: {reason.value}"
         case Escalated(reason=reason):
@@ -258,7 +275,7 @@ def _effect(effect: Effect) -> str:
 
 
 def _answer_lines(answers: Mapping[Criterion, Answer]) -> list[str]:
-    return [f"{c.value}: {_value(a.value)}" for c, a in answers.items()]
+    return [f"{LABELS[c]}: {_value(a.value)}" for c, a in answers.items()]
 
 
 def _value(value: AnswerValue) -> str:
@@ -270,9 +287,9 @@ def _value(value: AnswerValue) -> str:
         case Location(city=city, zone=zone):
             return f"{zone}, {city}" if zone else city
         case Availability(options=options):
-            return ", ".join(sorted(options))
+            return " and ".join(sorted(o.replace("_", " ") for o in options))
         case SchedulePreference(shifts=shifts):
-            return ", ".join(sorted(shifts))
+            return " and ".join(sorted(shifts))
         case DeliveryExperience(years=years, platforms=platforms):
             apps = f" ({', '.join(platforms)})" if platforms else ""
             return f"{years:g} years{apps}"
