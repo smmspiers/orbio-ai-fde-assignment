@@ -15,6 +15,7 @@ from sazon.screening.application.dto import (
     QualifiedApplicant,
     ReplyContext,
 )
+from sazon.screening.application.queries.views import ScreeningCounts, StatsPeriod
 from sazon.screening.domain.screening import Screening
 from sazon.screening.domain.values import Location
 from sazon.shared_kernel.ids import ScreeningId
@@ -148,3 +149,13 @@ class Clock(Protocol):
 
 class IdGenerator(Protocol):
     def new_screening_id(self) -> ScreeningId: ...
+
+
+# ── read models: the read side's ports, one per query service ────────────────────────────────
+
+
+class ScreeningStatsReadModel(Protocol):
+    async def counts(self, period: StatsPeriod) -> ScreeningCounts:
+        """Counts over screenings started in ``period``, erased ones included: erasure keeps
+        the outcome, stage and timings, which identify no one."""
+        ...

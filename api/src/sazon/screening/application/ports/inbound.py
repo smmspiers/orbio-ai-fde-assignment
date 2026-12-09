@@ -1,7 +1,8 @@
 """Inbound ports: the use cases, as the inbound adapters (HTTP, CLI, scheduler) see them.
 
 Each port is implemented by the class of the same name without the ``Port`` suffix, in
-``use_cases/``. Adapters depend on the port; ``bootstrap`` wires in the implementation.
+``use_cases/`` (commands) or ``queries/`` (reads). Adapters depend on the port; ``bootstrap``
+wires in the implementation.
 """
 
 from typing import Protocol
@@ -12,6 +13,7 @@ from sazon.screening.application.dto import (
     NudgeReport,
     StartScreeningRequest,
 )
+from sazon.screening.application.queries.views import ScreeningStatsView, StatsPeriod
 from sazon.shared_kernel.ids import ScreeningId
 
 
@@ -29,3 +31,7 @@ class SendDueNudgesPort(Protocol):
 
 class EraseApplicantDataPort(Protocol):
     async def execute(self, screening_id: ScreeningId) -> None: ...
+
+
+class GetScreeningStatsPort(Protocol):
+    async def execute(self, period: StatsPeriod | None = None) -> ScreeningStatsView: ...

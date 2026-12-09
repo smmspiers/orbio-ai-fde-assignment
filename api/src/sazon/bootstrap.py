@@ -37,7 +37,10 @@ from sazon.recruitment.application.use_cases.recruiter_decisions import (
 )
 from sazon.screening.adapters.inbound.http import ScreeningUseCases
 from sazon.screening.adapters.outbound.candidate_pipeline import RecruitmentPipeline
+from sazon.screening.adapters.outbound.read_model.screening_stats import SqlScreeningStatsReadModel
 from sazon.screening.adapters.outbound.system import SystemClock
+from sazon.screening.application.ports.inbound import GetScreeningStatsPort
+from sazon.screening.application.queries.get_screening_stats import GetScreeningStats
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +58,8 @@ class Container:
     screening: ScreeningUseCases | None = None
     # The recruiter dashboard's use cases and query services, for the HTTP adapter.
     recruitment: RecruitmentUseCases | None = None
+    # Screening analytics for the dashboard. Needs no LLM, so it is wired already.
+    screening_stats: GetScreeningStatsPort | None = None
 
 
 def build(settings: Settings) -> Container:
@@ -62,7 +67,10 @@ def build(settings: Settings) -> Container:
     engine = make_engine(settings.database_url)
     sessions = make_sessions(engine)
     return Container(
-        settings=settings, engine=engine, recruitment=recruitment_on(sessions, SystemClock())
+        settings=settings,
+        engine=engine,
+        recruitment=recruitment_on(sessions, SystemClock()),
+        screening_stats=GetScreeningStats(stats=SqlScreeningStatsReadModel(sessions)),
     )
 
 

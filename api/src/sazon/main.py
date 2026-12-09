@@ -41,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Grupo Sazón Screening API", version="0.1.0", lifespan=lifespan)
     app.state.screening = container.screening
     app.state.recruitment = container.recruitment
+    app.state.screening_stats = container.screening_stats
     app.add_middleware(
         CORSMiddleware,
         allow_origins=container.settings.cors_origins,
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Health(status="ok")
 
     api.include_router(screening_http.router)
+    api.include_router(screening_http.analytics_router)
     api.include_router(recruitment_http.router)
     app.include_router(api)
     return app

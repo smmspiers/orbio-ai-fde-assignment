@@ -1,20 +1,24 @@
-"""HTTP inbound adapter for the applicant chat: JSON in, use case, JSON out.
+"""HTTP inbound adapter: the applicant chat, and the recruiters' screening analytics.
 
 The routes depend on the inbound ports only. The composition root puts the wired use cases on
 ``app.state.screening`` (a ``ScreeningUseCases``); each request picks them up from there, so the
 router itself is static and always appears in the OpenAPI schema that the web client is
 generated from.
 
+Analytics has its own router and its own entry on ``app.state`` (``screening_stats``): it needs
+no LLM, so it is wired even while the chat isn't.
+
 The handlers are ``async``: the use cases await the database and the LLM, so a turn waiting on
 the model holds no thread.
 """
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 from sazon.screening.application.dto import (
@@ -25,12 +29,18 @@ from sazon.screening.application.dto import (
 from sazon.screening.application.errors import ConcurrentUpdate, ScreeningNotFound
 from sazon.screening.application.ports.inbound import (
     EraseApplicantDataPort,
+    GetScreeningStatsPort,
     HandleApplicantMessagePort,
     StartScreeningPort,
 )
+from sazon.screening.application.queries.views import ScreeningStatsView, StatsPeriod
 from sazon.screening.domain.criteria import Stage
 from sazon.screening.domain.errors import ScreeningClosed
-from sazon.screening.domain.outcome import OutcomeKind
+from sazon.screening.domain.outcome import (
+    DisqualificationReason,
+    EscalationReason,
+    OutcomeKind,
+)
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -145,3 +155,112 @@ async def erase_personal_data(screening_id: UUID, screening: UseCases) -> None:
     except ConcurrentUpdate as raced:
         detail = "the screening changed during erasure; try again"
         raise HTTPException(status.HTTP_409_CONFLICT, detail) from raced
+
+
+# ── analytics ────────────────────────────────────────────────────────────────────────────────
+
+
+class StatsParams(_Schema):
+    started_from: date | None = Field(default=None, description="UTC day, inclusive.")
+    started_to: date | None = Field(default=None, description="UTC day, inclusive.")
+
+    @model_validator(mode="after")
+    def _ordered(self) -> StatsParams:
+        if self.started_from and self.started_to and self.started_from > self.started_to:
+            msg = "startedTo is before startedFrom"
+            raise ValueError(msg)
+        return self
+
+
+class StageDropOff(_Schema):
+    stage: Stage
+    abandoned: int
+    opted_out: int
+
+
+class CityOutcomes(_Schema):
+    city: str | None = Field(description="None: no city given, or the data was erased.")
+    started: int
+    qualified: int
+    disqualified: int
+
+
+class DurationStats(_Schema):
+    median_minutes: float
+    p90_minutes: float
+
+
+class ScreeningStats(_Schema):
+    """Screenings started in the period. Rates are fractions from 0 to 1, or None with no data."""
+
+    started_from: date | None
+    started_to: date | None
+    started: int
+    in_progress: int
+    outcomes: dict[OutcomeKind, int]
+    completion_rate: float | None = Field(description="Qualified or disqualified / ended.")
+    qualification_rate: float | None = Field(description="Qualified / decided.")
+    drop_off: list[StageDropOff] = Field(description="Every stage, in screening order.")
+    disqualification_reasons: dict[DisqualificationReason, int]
+    escalation_reasons: dict[EscalationReason, int]
+    by_city: list[CityOutcomes]
+    time_to_decision: DurationStats | None
+    nudged: int
+    nudge_recovery_rate: float | None = Field(
+        description="Nudged screenings that still reached a decision."
+    )
+
+    @classmethod
+    def of(cls, view: ScreeningStatsView) -> ScreeningStats:
+        duration = view.time_to_decision
+        return cls(
+            started_from=view.period.started_from,
+            started_to=view.period.started_to,
+            started=view.started,
+            in_progress=view.in_progress,
+            outcomes=dict(view.outcomes),
+            completion_rate=view.completion_rate,
+            qualification_rate=view.qualification_rate,
+            drop_off=[
+                StageDropOff(stage=d.stage, abandoned=d.abandoned, opted_out=d.opted_out)
+                for d in view.drop_off
+            ],
+            disqualification_reasons=dict(view.disqualification_reasons),
+            escalation_reasons=dict(view.escalation_reasons),
+            by_city=[
+                CityOutcomes(
+                    city=c.city,
+                    started=c.started,
+                    qualified=c.qualified,
+                    disqualified=c.disqualified,
+                )
+                for c in view.by_city
+            ],
+            time_to_decision=None
+            if duration is None
+            else DurationStats(
+                median_minutes=duration.median_minutes, p90_minutes=duration.p90_minutes
+            ),
+            nudged=view.nudged,
+            nudge_recovery_rate=view.nudge_recovery_rate,
+        )
+
+
+def stats_query(request: Request) -> GetScreeningStatsPort:
+    wired: GetScreeningStatsPort | None = getattr(request.app.state, "screening_stats", None)
+    if wired is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "analytics is not configured")
+    return wired
+
+
+analytics_router = APIRouter(prefix="/analytics", tags=["analytics"])
+
+
+@analytics_router.get("/screenings", operation_id="getScreeningStats")
+async def get_screening_stats(
+    params: Annotated[StatsParams, Query()],
+    stats: Annotated[GetScreeningStatsPort, Depends(stats_query)],
+) -> ScreeningStats:
+    """Completion rate, drop-off by stage, time to a decision, outcomes by city, nudges."""
+    period = StatsPeriod(started_from=params.started_from, started_to=params.started_to)
+    return ScreeningStats.of(await stats.execute(period))

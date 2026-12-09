@@ -171,6 +171,78 @@
         }
       }
     },
+    "/api/analytics/screenings": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Screening Stats",
+        "description": "Completion rate, drop-off by stage, time to a decision, outcomes by city, nudges.",
+        "operationId": "getScreeningStats",
+        "parameters": [
+          {
+            "name": "startedFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "UTC day, inclusive.",
+              "title": "Startedfrom"
+            },
+            "description": "UTC day, inclusive."
+          },
+          {
+            "name": "startedTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "UTC day, inclusive.",
+              "title": "Startedto"
+            },
+            "description": "UTC day, inclusive."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningStats"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/recruiter/candidates": {
       "get": {
         "tags": [
@@ -956,6 +1028,79 @@
         ],
         "title": "CandidateSummary"
       },
+      "CityOutcomes": {
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City",
+            "description": "None: no city given, or the data was erased."
+          },
+          "started": {
+            "type": "integer",
+            "title": "Started"
+          },
+          "qualified": {
+            "type": "integer",
+            "title": "Qualified"
+          },
+          "disqualified": {
+            "type": "integer",
+            "title": "Disqualified"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "city",
+          "started",
+          "qualified",
+          "disqualified"
+        ],
+        "title": "CityOutcomes"
+      },
+      "DisqualificationReason": {
+        "type": "string",
+        "enum": [
+          "no_licence",
+          "outside_service_area"
+        ],
+        "title": "DisqualificationReason"
+      },
+      "DurationStats": {
+        "properties": {
+          "medianMinutes": {
+            "type": "number",
+            "title": "Medianminutes"
+          },
+          "p90Minutes": {
+            "type": "number",
+            "title": "P90Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "medianMinutes",
+          "p90Minutes"
+        ],
+        "title": "DurationStats"
+      },
+      "EscalationReason": {
+        "type": "string",
+        "enum": [
+          "requested_human",
+          "repeated_confusion",
+          "abuse"
+        ],
+        "title": "EscalationReason"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1112,6 +1257,157 @@
         ],
         "title": "ScheduleInterviewBody"
       },
+      "ScreeningStats": {
+        "properties": {
+          "startedFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedfrom"
+          },
+          "startedTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedto"
+          },
+          "started": {
+            "type": "integer",
+            "title": "Started"
+          },
+          "inProgress": {
+            "type": "integer",
+            "title": "Inprogress"
+          },
+          "outcomes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/OutcomeKind"
+            },
+            "type": "object",
+            "title": "Outcomes"
+          },
+          "completionRate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completionrate",
+            "description": "Qualified or disqualified / ended."
+          },
+          "qualificationRate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qualificationrate",
+            "description": "Qualified / decided."
+          },
+          "dropOff": {
+            "items": {
+              "$ref": "#/components/schemas/StageDropOff"
+            },
+            "type": "array",
+            "title": "Dropoff",
+            "description": "Every stage, in screening order."
+          },
+          "disqualificationReasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/DisqualificationReason"
+            },
+            "type": "object",
+            "title": "Disqualificationreasons"
+          },
+          "escalationReasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/EscalationReason"
+            },
+            "type": "object",
+            "title": "Escalationreasons"
+          },
+          "byCity": {
+            "items": {
+              "$ref": "#/components/schemas/CityOutcomes"
+            },
+            "type": "array",
+            "title": "Bycity"
+          },
+          "timeToDecision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DurationStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nudged": {
+            "type": "integer",
+            "title": "Nudged"
+          },
+          "nudgeRecoveryRate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nudgerecoveryrate",
+            "description": "Nudged screenings that still reached a decision."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "startedFrom",
+          "startedTo",
+          "started",
+          "inProgress",
+          "outcomes",
+          "completionRate",
+          "qualificationRate",
+          "dropOff",
+          "disqualificationReasons",
+          "escalationReasons",
+          "byCity",
+          "timeToDecision",
+          "nudged",
+          "nudgeRecoveryRate"
+        ],
+        "title": "ScreeningStats",
+        "description": "Screenings started in the period. Rates are fractions from 0 to 1, or None with no data."
+      },
       "ScreeningTurn": {
         "properties": {
           "screeningId": {
@@ -1164,6 +1460,29 @@
         ],
         "title": "Stage",
         "description": "Where a screening is. Recorded with the outcome, which gives drop-off analytics."
+      },
+      "StageDropOff": {
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/Stage"
+          },
+          "abandoned": {
+            "type": "integer",
+            "title": "Abandoned"
+          },
+          "optedOut": {
+            "type": "integer",
+            "title": "Optedout"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stage",
+          "abandoned",
+          "optedOut"
+        ],
+        "title": "StageDropOff"
       },
       "StartScreeningBody": {
         "properties": {

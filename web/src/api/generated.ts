@@ -123,6 +123,36 @@ export const CandidateSort = {
   experience: 'experience',
 } as const;
 
+export interface CityOutcomes {
+  /** None: no city given, or the data was erased. */
+  city: string | null;
+  started: number;
+  qualified: number;
+  disqualified: number;
+}
+
+export type DisqualificationReason = typeof DisqualificationReason[keyof typeof DisqualificationReason];
+
+
+export const DisqualificationReason = {
+  no_licence: 'no_licence',
+  outside_service_area: 'outside_service_area',
+} as const;
+
+export interface DurationStats {
+  medianMinutes: number;
+  p90Minutes: number;
+}
+
+export type EscalationReason = typeof EscalationReason[keyof typeof EscalationReason];
+
+
+export const EscalationReason = {
+  requested_human: 'requested_human',
+  repeated_confusion: 'repeated_confusion',
+  abuse: 'abuse',
+} as const;
+
 export type ValidationErrorCtx = { [key: string]: unknown };
 
 export interface ValidationError {
@@ -195,6 +225,36 @@ export const Stage = {
   recap: 'recap',
 } as const;
 
+export interface StageDropOff {
+  stage: Stage;
+  abandoned: number;
+  optedOut: number;
+}
+
+/**
+ * Screenings started in the period. Rates are fractions from 0 to 1, or None with no data.
+ */
+export interface ScreeningStats {
+  startedFrom: string | null;
+  startedTo: string | null;
+  started: number;
+  inProgress: number;
+  outcomes: Partial<Record<OutcomeKind, number>>;
+  /** Qualified or disqualified / ended. */
+  completionRate: number | null;
+  /** Qualified / decided. */
+  qualificationRate: number | null;
+  /** Every stage, in screening order. */
+  dropOff: StageDropOff[];
+  disqualificationReasons: Partial<Record<DisqualificationReason, number>>;
+  escalationReasons: Partial<Record<EscalationReason, number>>;
+  byCity: CityOutcomes[];
+  timeToDecision: DurationStats | null;
+  nudged: number;
+  /** Nudged screenings that still reached a decision. */
+  nudgeRecoveryRate: number | null;
+}
+
 /**
  * The agent's message, and where the screening now stands.
  */
@@ -209,6 +269,13 @@ export interface ScreeningTurn {
 export interface StartScreeningBody {
   language?: Language;
 }
+
+export type GetScreeningStatsParams = {
+  /** UTC day, inclusive. */
+  startedFrom?: string | null;
+  /** UTC day, inclusive. */
+  startedTo?: string | null;
+};
 
 export type ListCandidatesParams = {
   /** Any of these; empty: all. */
@@ -713,6 +780,153 @@ export const useEraseApplicantData = <TError = void | HTTPValidationError,
       > => {
       return useMutation(getEraseApplicantDataMutationOptions(options), queryClient);
     }
+
+export type getScreeningStatsResponse200 = {
+  data: ScreeningStats
+  status: 200
+}
+
+export type getScreeningStatsResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type getScreeningStatsResponseSuccess = (getScreeningStatsResponse200) & {
+  headers: Headers;
+};
+export type getScreeningStatsResponseError = (getScreeningStatsResponse422) & {
+  headers: Headers;
+};
+
+export type getScreeningStatsResponse = (getScreeningStatsResponseSuccess | getScreeningStatsResponseError)
+
+export const getGetScreeningStatsUrl = (params?: GetScreeningStatsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/analytics/screenings?${stringifiedParams}` : `/api/analytics/screenings`
+}
+
+/**
+ * Completion rate, drop-off by stage, time to a decision, outcomes by city, nudges.
+ * @summary Get Screening Stats
+ */
+export const getScreeningStats = async (params?: GetScreeningStatsParams, options?: RequestInit): Promise<getScreeningStatsResponse> => {
+
+  const res = await fetch(getGetScreeningStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getScreeningStatsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getScreeningStatsResponse
+}
+
+
+
+
+
+export const getGetScreeningStatsQueryKey = (params?: GetScreeningStatsParams,) => {
+    return [
+    `/api/analytics/screenings`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetScreeningStatsQueryOptions = <TData = Awaited<ReturnType<typeof getScreeningStats>>, TError = HTTPValidationError>(params?: GetScreeningStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreeningStats>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScreeningStatsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScreeningStats>>> = ({ signal }) => getScreeningStats(params, { ...(signal ? { signal } : {}), ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScreeningStats>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetScreeningStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getScreeningStats>>>
+export type GetScreeningStatsQueryError = HTTPValidationError
+
+
+/**
+ * Completion rate, drop-off by stage, time to a decision, outcomes by city, nudges.
+ * @summary Get Screening Stats
+ */
+export function useGetScreeningStats<TData = Awaited<ReturnType<typeof getScreeningStats>>, TError = HTTPValidationError>(
+ params: undefined |  GetScreeningStatsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreeningStats>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreeningStats>>,
+          TError,
+          Awaited<ReturnType<typeof getScreeningStats>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Completion rate, drop-off by stage, time to a decision, outcomes by city, nudges.
+ * @summary Get Screening Stats
+ */
+export function useGetScreeningStats<TData = Awaited<ReturnType<typeof getScreeningStats>>, TError = HTTPValidationError>(
+ params?: GetScreeningStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreeningStats>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreeningStats>>,
+          TError,
+          Awaited<ReturnType<typeof getScreeningStats>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Completion rate, drop-off by stage, time to a decision, outcomes by city, nudges.
+ * @summary Get Screening Stats
+ */
+export function useGetScreeningStats<TData = Awaited<ReturnType<typeof getScreeningStats>>, TError = HTTPValidationError>(
+ params?: GetScreeningStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreeningStats>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Completion rate, drop-off by stage, time to a decision, outcomes by city, nudges.
+ * @summary Get Screening Stats
+ */
+export function useGetScreeningStats<TData = Awaited<ReturnType<typeof getScreeningStats>>, TError = HTTPValidationError>(
+ params?: GetScreeningStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreeningStats>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetScreeningStatsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type listCandidatesResponse200 = {
   data: CandidateList
