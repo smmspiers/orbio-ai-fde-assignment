@@ -7,7 +7,7 @@ requires-python = ">=3.15"
 dependencies = [
     "aiosqlite>=0.22.1",
     "alembic>=1.20.1",
-    "apscheduler>=3.11.3",
+    "dbos>=3.7.0",
     "fastapi>=0.166.0",
     "pydantic-ai-slim[anthropic,google,openai]>=2.80.0",
     "pydantic-settings>=2.16.4",
@@ -73,6 +73,7 @@ forbidden_modules = [
   "sqlalchemy",
   "alembic",
   "yaml",
+  "dbos",
 ]
 
 [[tool.importlinter.contracts]]

@@ -59,6 +59,6 @@ cd api && uv run alembic upgrade head
 ## Layout
 
 ```
-api/     FastAPI + SQLModel + PydanticAI, hexagonal + DDD (see APPROACH.md §3.7)
+api/     FastAPI + SQLModel + PydanticAI + DBOS, hexagonal + DDD (see APPROACH.md §3.7)
 web/     React 19 + TypeScript 7 + Vite 8 + Tailwind 4 + TanStack Query
 ```

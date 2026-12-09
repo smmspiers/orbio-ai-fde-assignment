@@ -274,7 +274,7 @@ The alternative is eventual consistency: save the Screening, then create the Can
 |---|---|---|
 | **HandleApplicantMessage**, when the outcome is Qualified | Saving the Screening **and** creating the Candidate | A qualified applicant is saved but never reaches the recruiter queue. Losing candidates is exactly the client's problem. |
 | **EraseApplicantData** (GDPR) | Anonymising the Screening **and** the Candidate | A half-erased person is a compliance failure. |
-| **SendDueNudges** | **One transaction per screening** (record the nudge + append the message, through the repository), not one for the whole batch | One failure would roll back every nudge, or a nudge would be recorded but never sent. |
+| **SendDueNudges** | **One transaction per screening** (record the nudge + append the message, through the repository), not one for the whole batch. The nudge is **idempotent**: a unique `(screening_id, nudge_number)` key, claimed before sending (at most once). | One failure would roll back every nudge, or a nudge would be recorded but never sent. Without idempotency, a re-run after a crash could send a candidate the same reminder twice. |
 | Normal turns, StartScreening, recruiter actions | One aggregate | Nothing to coordinate: the repository's own transaction is enough, so these use cases don't get a unit of work. |
 
 **Two rules for `HandleApplicantMessage`:**
@@ -350,7 +350,7 @@ api/
       adapters/
         inbound/                      # call INTO the application
           http.py                     # FastAPI router + Pydantic request/response schemas
-          scheduler.py                # periodic job → SendDueNudges
+          scheduler.py                # DBOS scheduled workflow → SendDueNudges
           voice.py                    # bonus
         outbound/                     # called BY the application (implement outbound ports)
           persistence/                # the write side: SQLModel tables, mappers, repositories, UoW
@@ -430,7 +430,16 @@ api/
 - **LLM layer: PydanticAI**, used only inside the `llm` outbound adapter. See section 2b.
 - **Architecture checks: `import-linter`** in CI. Also `ty` (Astral's type checker), `ruff` and `pytest`.
 - **Toolchain pinned with proto** (`.prototools`): Python 3.15, Node 26, pnpm 12, uv 0.13.
-- **Scheduler: APScheduler** (or a simple polling loop) for re-engagement.
+- **Scheduling and durable execution: DBOS**, on SQLite now and Postgres in production (only the URL changes).
+  - **Re-engagement polls rather than keeping a timer per candidate.** A DBOS cron workflow (an inbound adapter) runs `SendDueNudges` every few minutes. The use case asks the database who is due and `ReengagementPolicy` decides. When a candidate replies there is nothing to cancel: they simply stop being due.
+  - **Why DBOS:** schedules and workflow checkpoints live in the database. An interrupted run resumes after a crash, and each tick gets a deterministic workflow ID, so the same scheduled time never runs twice, even across processes (verified on SQLite with two processes sharing the database). There's no broker to run, and the production change is just a connection string.
+  - **Still idempotent:** DBOS runs are at-least-once, so `SendDueNudges` keeps its own guarantee (see the table in 3.5a). DBOS stops duplicate *ticks*; idempotency stops duplicate *messages*.
+  - **Alternatives considered:**
+    - APScheduler: in-process, so every API instance runs the job, and there's no durability.
+    - Celery + beat: needs a broker plus extra processes, and its async support is weak.
+    - Taskiq: async-native, the right choice if we later need a general task queue, but needs a broker.
+    - BullMQ: Node.js only.
+  - DBOS is used only in inbound adapters and `platform/`. import-linter forbids it in the domain and application layers.
 
 ## 4. Data model (screening fields)
 
@@ -482,6 +491,11 @@ Recommended order, by value to the client and how well each fits the architectur
 
 Stateless API workers behind a queue, Postgres, WhatsApp Business API webhooks, prompt caching, a small model for the cheap steps, per-conversation cost tracking, and observability (traces per turn, eval regression in CI).
 
+**10K/week is not a throughput problem.** It's about one conversation a minute, and a nudge sweep reads a few hundred rows. What changes at that scale is *reliability*: several API instances, retryable outbound sends, crash recovery. The plan:
+- **DBOS moves from SQLite to Postgres** by changing its URL. Scheduled ticks are then deduplicated across instances, and durable workflows can also carry retryable steps such as WhatsApp sends.
+- **Due screenings are selected with `FOR UPDATE SKIP LOCKED`**, so concurrent sweeps don't do the same work twice. Idempotency remains the guarantee; locking is only an efficiency measure.
+- **A general task queue (Taskiq) comes in only if** there's work DBOS doesn't suit, such as high-volume fan-out. It would arrive together with the transactional outbox.
+
 ## 8. Build order
 
 1. Phase 1 doc (1–2 pages) — from section 5.
@@ -491,5 +505,5 @@ Stateless API workers behind a queue, Postgres, WhatsApp Business API webhooks, 
 5. Eval harness + first model comparison, then lock in the LLM choice.
 6. Persistence adapter (SQLModel + Alembic) + summariser + Recruitment context + `CandidatePipeline` adapter + query services (dashboard and analytics).
 7. HTTP inbound adapter (FastAPI) → React candidate chat + recruiter dashboard.
-8. Bonus features: language → re-engagement (scheduler adapter) → voice (another inbound adapter).
+8. Bonus features: language → re-engagement (DBOS scheduled workflow) → voice (another inbound adapter).
 9. README, sample conversations (exported from evals), demo video.

@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SAZON_", env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./sazon.db"
+    # DBOS system database (workflow checkpoints + schedules). SQLite for the build,
+    # Postgres in production (it can share the app's Postgres under its own schema).
+    dbos_system_database_url: str = "sqlite:///./sazon_dbos.sqlite"
+    dbos_log_level: str = "WARNING"
     # PydanticAI model string, e.g. "anthropic:claude-haiku-5-5", "openai:...", "ollama:...".
     # Final choice is made by the eval harness (APPROACH.md §2c).
     llm_model: str = "anthropic:claude-haiku-5-5"

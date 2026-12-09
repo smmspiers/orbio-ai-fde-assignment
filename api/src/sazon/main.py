@@ -5,6 +5,7 @@ Each bounded context contributes its own router from ``<context>.adapters.inboun
 they are mounted under ``/api`` here.
 """
 
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -13,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from sazon.bootstrap import build
+from sazon.platform import durable_execution
 from sazon.platform.settings import Settings, get_settings
 
 
@@ -25,8 +27,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-        yield
-        await container.engine.dispose()
+        durable_execution.launch(container.schedules)
+        try:
+            yield
+        finally:
+            # DBOS waits ~1 s for its threads to stop: off the loop, so requests still
+            # finishing during a graceful shutdown aren't stalled.
+            await asyncio.to_thread(durable_execution.shutdown)
+            await container.engine.dispose()
 
     app = FastAPI(title="Grupo Sazón Screening API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
