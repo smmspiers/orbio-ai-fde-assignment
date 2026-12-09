@@ -142,11 +142,11 @@ These numbers are estimates. The eval harness will log real token usage per conv
 1. **Dependencies point inward only:** adapters → application → domain. Nothing in an inner layer imports from an outer one.
 2. **The domain is pure Python.** Frozen dataclasses and the standard library only. No Pydantic, PydanticAI, FastAPI or SQLModel imports. All business rules live here: what disqualifies, which stage comes next, what counts as a valid answer.
 3. **The application layer** holds the use cases and defines the **ports** as `typing.Protocol`s:
-   - *inbound (driving) ports*: the use-case interfaces
-   - *outbound (driven) ports*: repositories, unit of work, query services, the LLM agent, the service-area directory, the knowledge base, the candidate pipeline and the clock
+   - *inbound ports*: the use-case interfaces
+   - *outbound ports*: repositories, unit of work, read models (behind the query services), the LLM agent, the service-area directory, the knowledge base, the candidate pipeline and the clock
 
    It orchestrates; it makes no business decisions itself.
-4. **Adapters** implement the ports. FastAPI, the scheduler and the voice webhook drive the application. SQLModel, PydanticAI and the YAML files are driven by it. Frameworks appear only here.
+4. **Adapters** implement the ports. Inbound adapters (FastAPI, the scheduler, the voice webhook) call into the application. Outbound adapters (SQLModel, PydanticAI, the YAML files) are called by it. Frameworks appear only here.
 5. **Bounded contexts don't import each other's domain or application internals.** The only permitted crossing is one outbound adapter: Screening's `CandidatePipeline` adapter calls Recruitment's inbound port (section 3.2).
 6. **One composition root** (`bootstrap.py`) wires the adapters into the use cases with manual dependency injection: explicit, and no container magic.
 7. **The rules are checked in CI by `import-linter`.** There are layer contracts per context and independence contracts between contexts, so a forbidden import fails the build rather than relying on discipline.
@@ -336,7 +336,7 @@ api/
         errors.py
       application/                    # use cases + ports: depends only on domain
         ports/
-          inbound.py                  # use-case Protocols that the driving adapters depend on
+          inbound.py                  # use-case Protocols that the inbound adapters depend on
           outbound.py                 # ScreeningRepository, UnitOfWork, MessageExtractor, ReplyWriter, ScreeningSummariser,
                                       # ServiceAreaDirectory, KnowledgeBase, CandidatePipeline, Clock,
                                       # ScreeningStatsReadModel
@@ -348,11 +348,11 @@ api/
         queries/                      # the read side: query services (GetScreeningStats) + read DTOs
         dto.py                        # commands, ExtractionContext, Extraction, ReplyContext, QualifiedApplicant
       adapters/
-        driving/                      # call INTO the application
+        inbound/                      # call INTO the application
           http.py                     # FastAPI router + Pydantic request/response schemas
           scheduler.py                # periodic job → SendDueNudges
           voice.py                    # bonus
-        driven/                       # called BY the application (implement outbound ports)
+        outbound/                     # called BY the application (implement outbound ports)
           persistence/                # the write side: SQLModel tables, mappers, repositories, UoW
           read_model/                 # the read side: SQL read models behind the query services
           llm/                        # PydanticAI extraction + reply agents, prompts (ES/EN), summariser
@@ -362,8 +362,8 @@ api/
     recruitment/                      # ── bounded context (supporting); same shape, much smaller
       domain/candidate.py
       application/{ports/, use_cases/, queries/, dto.py}  # queries/: ListCandidates, GetCandidateDetail, …
-      adapters/driving/http.py
-      adapters/driven/{persistence/, read_model/}
+      adapters/inbound/http.py
+      adapters/outbound/{persistence/, read_model/}
     platform/                         # technical plumbing shared by adapters, NOT domain:
                                       # settings, async DB engine + task-scoped sessions, logging/Logfire
     bootstrap.py                      # composition root: builds adapters, injects them into use cases
@@ -383,7 +383,7 @@ api/
 - **Inside each context, the three hexagon layers.**
   - `domain/` is flat: about six modules, so no sub-packages.
   - `application/` holds the ports and use cases.
-  - `adapters/` is split into **`driving/`** and **`driven/`**, so the side of the hexagon is visible from the path.
+  - `adapters/` is split into **`inbound/`** and **`outbound/`**, so the side of the hexagon is visible from the path.
 - **Adapters are one file until they need to be more.** `http.py` and `service_areas.py` are single modules. Only `persistence/`, `read_model/` and `llm/` are packages, because they genuinely have several parts (tables + mappers + repositories + UoW; one module per read model; extraction agent + reply agent + prompts + summariser).
 - **`platform/` is not a layer.** It is technical plumbing that several adapters share (settings, database engine and session, observability). Domain and application code never import it. Keeping it separate stops it ending up in `shared_kernel/`.
 - **`shared_kernel/` is kept tiny on purpose.** Only things both contexts genuinely mean the same way: IDs, `Language`, the `Clock` protocol. Anything more would couple the contexts.
@@ -392,7 +392,7 @@ api/
 
 **What `import-linter` enforces** (in `api/pyproject.toml`):
 - For each context: `adapters` → `application` → `domain`. `domain` may import only `shared_kernel` and the standard library.
-- `screening` and `recruitment` are independent of each other, with one allowed exception: `screening.adapters.driven.candidate_pipeline` → `recruitment.application.ports.inbound`.
+- `screening` and `recruitment` are independent of each other, with one allowed exception: `screening.adapters.outbound.candidate_pipeline` → `recruitment.application.ports.inbound`.
 - `platform` may be imported only by `adapters`, `bootstrap` and `main`.
 
 **Alternative considered:** making each bounded context its own uv workspace package (`api/screening`, `api/recruitment`). Then the dependencies declared in each `pyproject.toml` would enforce the boundaries physically. That is stronger than `import-linter`, but it means more packaging overhead for two contexts. It's worth mentioning as the next step if the codebase grows.
