@@ -173,10 +173,14 @@ def test_the_app_publishes_the_chat_api_in_its_schema(tmp_path: Path) -> None:
     assert {"startScreening", "sendApplicantMessage", "eraseApplicantData"} <= operations
 
 
-def test_until_screening_is_wired_the_routes_say_so(tmp_path: Path) -> None:
+def test_without_an_llm_key_the_chat_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with TestClient(create_app(_settings(tmp_path))) as client:
         response = client.post("/api/screenings", json={})
     assert response.status_code == 503
+    assert "no LLM" in response.json()["detail"]
 
 
 def _settings(tmp_path: Path) -> Settings:

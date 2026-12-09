@@ -1,4 +1,4 @@
-"""Inbound ports: the use cases, as the inbound adapters (HTTP, CLI, scheduler) see them.
+"""Inbound ports: the use cases, as the inbound adapters (HTTP, scheduler, evals) see them.
 
 Each port is implemented by the class of the same name without the ``Port`` suffix, in
 ``use_cases/`` (commands) or ``queries/`` (reads). Adapters depend on the port; ``bootstrap``

@@ -31,8 +31,10 @@ def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | 
     return False
 
 
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Logging is configured only for the `alembic` command. Code that runs migrations itself (the test
+# database helper) sets `configure_logger` to False, so its own logging setup is left alone.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = SQLModel.metadata
 

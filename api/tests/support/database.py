@@ -16,6 +16,7 @@ def migrate(directory: Path) -> str:
     url = f"sqlite:///{directory / 'sazon.sqlite'}"
     config = Config(API_DIR / "alembic.ini")
     config.set_main_option("sqlalchemy.url", url)
+    config.attributes["configure_logger"] = False  # leave pytest's log capture in place
     command.upgrade(config, "head")
     return url
 

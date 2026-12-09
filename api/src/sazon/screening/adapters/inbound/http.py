@@ -95,7 +95,8 @@ class ScreeningTurn(_Schema):
 def use_cases(request: Request) -> ScreeningUseCases:
     wired: ScreeningUseCases | None = getattr(request.app.state, "screening", None)
     if wired is None:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "screening is not configured")
+        detail = "the applicant chat is unavailable: no LLM is configured"
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail)
     return wired
 
 

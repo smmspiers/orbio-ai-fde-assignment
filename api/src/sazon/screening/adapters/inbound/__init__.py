@@ -1,1 +1,1 @@
-"""Inbound adapters: call INTO the application (HTTP, CLI, scheduler, voice)."""
+"""Inbound adapters: call INTO the application (HTTP, scheduler, voice)."""
