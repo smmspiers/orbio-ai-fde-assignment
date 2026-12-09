@@ -5,23 +5,122 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
+export interface ApplicantMessageBody {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  text: string;
+}
+
+export type ValidationErrorCtx = { [key: string]: unknown };
+
+export interface ValidationError {
+  loc: (string | number)[];
+  msg: string;
+  type: string;
+  input?: unknown;
+  ctx?: ValidationErrorCtx;
+}
+
+export interface HTTPValidationError {
+  detail?: ValidationError[];
+}
+
 export interface Health {
   status: string;
 }
+
+export type Language = typeof Language[keyof typeof Language];
+
+
+export const Language = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type OutcomeKind = typeof OutcomeKind[keyof typeof OutcomeKind];
+
+
+export const OutcomeKind = {
+  qualified: 'qualified',
+  disqualified: 'disqualified',
+  abandoned: 'abandoned',
+  escalated: 'escalated',
+  opted_out: 'opted_out',
+} as const;
+
+/**
+ * Where a screening is. Recorded with the outcome, which gives drop-off analytics.
+ */
+export type Stage = typeof Stage[keyof typeof Stage];
+
+
+export const Stage = {
+  consent: 'consent',
+  full_name: 'full_name',
+  drivers_licence: 'drivers_licence',
+  location: 'location',
+  availability: 'availability',
+  schedule: 'schedule',
+  experience: 'experience',
+  start_date: 'start_date',
+  recap: 'recap',
+} as const;
+
+/**
+ * The agent's message, and where the screening now stands.
+ */
+export interface ScreeningTurn {
+  screeningId: string;
+  reply: string;
+  stage: Stage;
+  /** Set once the screening has ended. */
+  outcome: OutcomeKind | null;
+}
+
+export interface StartScreeningBody {
+  language?: Language;
+}
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -151,3 +250,336 @@ export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = u
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+
+
+
+
+
+
+export type startScreeningResponse201 = {
+  data: ScreeningTurn
+  status: 201
+}
+
+export type startScreeningResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type startScreeningResponseSuccess = (startScreeningResponse201) & {
+  headers: Headers;
+};
+export type startScreeningResponseError = (startScreeningResponse422) & {
+  headers: Headers;
+};
+
+export type startScreeningResponse = (startScreeningResponseSuccess | startScreeningResponseError)
+
+export const getStartScreeningUrl = () => {
+
+
+
+
+  return `/api/screenings`
+}
+
+/**
+ * Open a screening. The reply is the fixed greeting: AI disclosure and consent request.
+ * @summary Start Screening
+ */
+export const startScreening = async (startScreeningBody: StartScreeningBody, options?: RequestInit): Promise<startScreeningResponse> => {
+
+  const res = await fetch(getStartScreeningUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(startScreeningBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startScreeningResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as startScreeningResponse
+}
+
+
+
+
+
+export const getStartScreeningMutationKey = () => ['startScreening'] as const;
+
+export const getStartScreeningMutationOptions = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startScreening>>, TError,StartScreeningMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof startScreening>>, TError,StartScreeningMutationVariables, TContext> => {
+
+const mutationKey = getStartScreeningMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startScreening>>, StartScreeningMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startScreening(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartScreeningMutationResult = NonNullable<Awaited<ReturnType<typeof startScreening>>>
+    export type StartScreeningMutationBody = StartScreeningBody
+    export type StartScreeningMutationError = HTTPValidationError
+    export type StartScreeningMutationVariables = {data: StartScreeningBody}
+
+    /**
+ * Open a screening. The reply is the fixed greeting: AI disclosure and consent request.
+ * @summary Start Screening
+ */
+export const useStartScreening = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startScreening>>, TError,StartScreeningMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startScreening>>,
+        TError,
+        StartScreeningMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartScreeningMutationOptions(options), queryClient);
+    }
+
+export type sendApplicantMessageResponse200 = {
+  data: ScreeningTurn
+  status: 200
+}
+
+export type sendApplicantMessageResponse404 = {
+  data: void
+  status: 404
+}
+
+export type sendApplicantMessageResponse409 = {
+  data: void
+  status: 409
+}
+
+export type sendApplicantMessageResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type sendApplicantMessageResponseSuccess = (sendApplicantMessageResponse200) & {
+  headers: Headers;
+};
+export type sendApplicantMessageResponseError = (sendApplicantMessageResponse404 | sendApplicantMessageResponse409 | sendApplicantMessageResponse422) & {
+  headers: Headers;
+};
+
+export type sendApplicantMessageResponse = (sendApplicantMessageResponseSuccess | sendApplicantMessageResponseError)
+
+export const getSendApplicantMessageUrl = (screeningId: string,) => {
+
+
+
+
+  return `/api/screenings/${screeningId}/messages`
+}
+
+/**
+ * The applicant's message in, the agent's reply out.
+ * @summary Send Message
+ */
+export const sendApplicantMessage = async (screeningId: string,
+    applicantMessageBody: ApplicantMessageBody, options?: RequestInit): Promise<sendApplicantMessageResponse> => {
+
+  const res = await fetch(getSendApplicantMessageUrl(screeningId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(applicantMessageBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: sendApplicantMessageResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as sendApplicantMessageResponse
+}
+
+
+
+
+
+export const getSendApplicantMessageMutationKey = () => ['sendApplicantMessage'] as const;
+
+export const getSendApplicantMessageMutationOptions = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendApplicantMessage>>, TError,SendApplicantMessageMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof sendApplicantMessage>>, TError,SendApplicantMessageMutationVariables, TContext> => {
+
+const mutationKey = getSendApplicantMessageMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendApplicantMessage>>, SendApplicantMessageMutationVariables> = (props) => {
+          const {screeningId,data} = props ?? {};
+
+          return  sendApplicantMessage(screeningId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendApplicantMessageMutationResult = NonNullable<Awaited<ReturnType<typeof sendApplicantMessage>>>
+    export type SendApplicantMessageMutationBody = ApplicantMessageBody
+    export type SendApplicantMessageMutationError = void | HTTPValidationError
+    export type SendApplicantMessageMutationVariables = {screeningId: string;data: ApplicantMessageBody}
+
+    /**
+ * The applicant's message in, the agent's reply out.
+ * @summary Send Message
+ */
+export const useSendApplicantMessage = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendApplicantMessage>>, TError,SendApplicantMessageMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendApplicantMessage>>,
+        TError,
+        SendApplicantMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendApplicantMessageMutationOptions(options), queryClient);
+    }
+
+export type eraseApplicantDataResponse204 = {
+  data: void
+  status: 204
+}
+
+export type eraseApplicantDataResponse404 = {
+  data: void
+  status: 404
+}
+
+export type eraseApplicantDataResponse409 = {
+  data: void
+  status: 409
+}
+
+export type eraseApplicantDataResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type eraseApplicantDataResponseSuccess = (eraseApplicantDataResponse204) & {
+  headers: Headers;
+};
+export type eraseApplicantDataResponseError = (eraseApplicantDataResponse404 | eraseApplicantDataResponse409 | eraseApplicantDataResponse422) & {
+  headers: Headers;
+};
+
+export type eraseApplicantDataResponse = (eraseApplicantDataResponseSuccess | eraseApplicantDataResponseError)
+
+export const getEraseApplicantDataUrl = (screeningId: string,) => {
+
+
+
+
+  return `/api/screenings/${screeningId}/personal-data`
+}
+
+/**
+ * GDPR / LFPDPPP erasure: ends the screening and deletes the applicant's personal data.
+ * @summary Erase Personal Data
+ */
+export const eraseApplicantData = async (screeningId: string, options?: RequestInit): Promise<eraseApplicantDataResponse> => {
+
+  const res = await fetch(getEraseApplicantDataUrl(screeningId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: eraseApplicantDataResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as eraseApplicantDataResponse
+}
+
+
+
+
+
+export const getEraseApplicantDataMutationKey = () => ['eraseApplicantData'] as const;
+
+export const getEraseApplicantDataMutationOptions = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof eraseApplicantData>>, TError,EraseApplicantDataMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof eraseApplicantData>>, TError,EraseApplicantDataMutationVariables, TContext> => {
+
+const mutationKey = getEraseApplicantDataMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof eraseApplicantData>>, EraseApplicantDataMutationVariables> = (props) => {
+          const {screeningId} = props ?? {};
+
+          return  eraseApplicantData(screeningId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EraseApplicantDataMutationResult = NonNullable<Awaited<ReturnType<typeof eraseApplicantData>>>
+
+    export type EraseApplicantDataMutationError = void | HTTPValidationError
+    export type EraseApplicantDataMutationVariables = {screeningId: string}
+
+    /**
+ * GDPR / LFPDPPP erasure: ends the screening and deletes the applicant's personal data.
+ * @summary Erase Personal Data
+ */
+export const useEraseApplicantData = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof eraseApplicantData>>, TError,EraseApplicantDataMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof eraseApplicantData>>,
+        TError,
+        EraseApplicantDataMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEraseApplicantDataMutationOptions(options), queryClient);
+    }

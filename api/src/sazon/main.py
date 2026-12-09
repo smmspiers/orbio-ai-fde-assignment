@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from sazon.bootstrap import build
 from sazon.platform import durable_execution
 from sazon.platform.settings import Settings, get_settings
+from sazon.screening.adapters.inbound import http as screening_http
 
 
 class Health(BaseModel):
@@ -37,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await container.engine.dispose()
 
     app = FastAPI(title="Grupo Sazón Screening API", version="0.1.0", lifespan=lifespan)
+    app.state.screening = container.screening
     app.add_middleware(
         CORSMiddleware,
         allow_origins=container.settings.cors_origins,
@@ -50,5 +52,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def health() -> Health:
         return Health(status="ok")
 
+    api.include_router(screening_http.router)
     app.include_router(api)
     return app

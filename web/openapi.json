@@ -25,10 +25,184 @@
           }
         }
       }
+    },
+    "/api/screenings": {
+      "post": {
+        "tags": [
+          "screening"
+        ],
+        "summary": "Start Screening",
+        "description": "Open a screening. The reply is the fixed greeting: AI disclosure and consent request.",
+        "operationId": "startScreening",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartScreeningBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningTurn"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/screenings/{screening_id}/messages": {
+      "post": {
+        "tags": [
+          "screening"
+        ],
+        "summary": "Send Message",
+        "description": "The applicant's message in, the agent's reply out.",
+        "operationId": "sendApplicantMessage",
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicantMessageBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningTurn"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such screening."
+          },
+          "409": {
+            "description": "The screening has ended, or another message changed it first: reload and send again."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/screenings/{screening_id}/personal-data": {
+      "delete": {
+        "tags": [
+          "screening"
+        ],
+        "summary": "Erase Personal Data",
+        "description": "GDPR / LFPDPPP erasure: ends the screening and deletes the applicant's personal data.",
+        "operationId": "eraseApplicantData",
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such screening."
+          },
+          "409": {
+            "description": "The screening has ended, or another message changed it first: reload and send again."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ApplicantMessageBody": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ApplicantMessageBody"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -41,6 +215,129 @@
           "status"
         ],
         "title": "Health"
+      },
+      "Language": {
+        "type": "string",
+        "enum": [
+          "es",
+          "en"
+        ],
+        "title": "Language"
+      },
+      "OutcomeKind": {
+        "type": "string",
+        "enum": [
+          "qualified",
+          "disqualified",
+          "abandoned",
+          "escalated",
+          "opted_out"
+        ],
+        "title": "OutcomeKind"
+      },
+      "ScreeningTurn": {
+        "properties": {
+          "screeningId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Screeningid"
+          },
+          "reply": {
+            "type": "string",
+            "title": "Reply"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Stage"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutcomeKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once the screening has ended."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "screeningId",
+          "reply",
+          "stage",
+          "outcome"
+        ],
+        "title": "ScreeningTurn",
+        "description": "The agent's message, and where the screening now stands."
+      },
+      "Stage": {
+        "type": "string",
+        "enum": [
+          "consent",
+          "full_name",
+          "drivers_licence",
+          "location",
+          "availability",
+          "schedule",
+          "experience",
+          "start_date",
+          "recap"
+        ],
+        "title": "Stage",
+        "description": "Where a screening is. Recorded with the outcome, which gives drop-off analytics."
+      },
+      "StartScreeningBody": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "es"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StartScreeningBody"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
       }
     }
   }

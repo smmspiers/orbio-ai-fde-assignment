@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sazon.platform import durable_execution
 from sazon.platform.db import make_engine
 from sazon.platform.settings import Settings
+from sazon.screening.adapters.inbound.http import ScreeningUseCases
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +25,10 @@ class Container:
     # {"schedule_name": "screening-nudge-sweep", "workflow_fn": nudge_sweep,
     #  "schedule": "*/5 * * * *"}
     schedules: list[ScheduleInput] = field(default_factory=list)
+    # The Screening use cases, for the HTTP adapter. None until the remaining outbound
+    # adapters (service areas, FAQ, templates, candidate pipeline) exist; the routes answer
+    # 503 meanwhile.
+    screening: ScreeningUseCases | None = None
 
 
 def build(settings: Settings) -> Container:
