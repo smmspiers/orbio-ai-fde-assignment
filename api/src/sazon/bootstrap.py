@@ -41,11 +41,13 @@ from sazon.recruitment.application.use_cases.recruiter_decisions import (
     ScheduleInterview,
     ShortlistCandidate,
 )
+from sazon.screening.adapters.inbound import scheduler
 from sazon.screening.adapters.inbound.http import ScreeningUseCases
 from sazon.screening.adapters.outbound.candidate_pipeline import RecruitmentPipeline
 from sazon.screening.adapters.outbound.knowledge import YamlKnowledgeBase
 from sazon.screening.adapters.outbound.llm.models import LlmAdapters, build_llm_adapters
 from sazon.screening.adapters.outbound.message_templates import YamlMessageTemplates
+from sazon.screening.adapters.outbound.messaging import WebChatMessenger
 from sazon.screening.adapters.outbound.persistence.repository import SqlScreeningRepository
 from sazon.screening.adapters.outbound.read_model.screening_stats import SqlScreeningStatsReadModel
 from sazon.screening.adapters.outbound.service_areas import YamlServiceAreaDirectory
@@ -56,6 +58,7 @@ from sazon.screening.application.use_cases.erase_applicant_data import EraseAppl
 from sazon.screening.application.use_cases.handle_applicant_message import (
     HandleApplicantMessage,
 )
+from sazon.screening.application.use_cases.send_due_nudges import SendDueNudges
 from sazon.screening.application.use_cases.start_screening import StartScreening
 
 log = logging.getLogger(__name__)
@@ -65,10 +68,7 @@ log = logging.getLogger(__name__)
 class Container:
     settings: Settings
     engine: AsyncEngine
-    # DBOS cron schedules, applied at startup. The re-engagement sweep is added here once
-    # SendDueNudges exists: a workflow in screening.adapters.inbound.scheduler, e.g.
-    # {"schedule_name": "screening-nudge-sweep", "workflow_fn": nudge_sweep,
-    #  "schedule": "*/5 * * * *"}
+    # DBOS cron schedules, applied at startup: the re-engagement sweep.
     schedules: list[ScheduleInput] = field(default_factory=list)
     # The applicant chat's use cases, for the HTTP adapter. None when the LLM can't be built
     # (see the module docstring); the chat routes answer 503 meanwhile.
@@ -79,49 +79,66 @@ class Container:
     screening_stats: GetScreeningStatsPort | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ReferenceData:
+    """The YAML-backed adapters, read once at startup: a broken file stops the app there rather
+    than mid-conversation."""
+
+    directory: YamlServiceAreaDirectory
+    knowledge: YamlKnowledgeBase
+    templates: YamlMessageTemplates
+
+    @classmethod
+    def load(cls, settings: Settings) -> ReferenceData:
+        data = settings.data_dir
+        return cls(
+            directory=YamlServiceAreaDirectory.from_file(data / "service_areas.yaml"),
+            knowledge=YamlKnowledgeBase.from_file(data / "faq.yaml"),
+            templates=YamlMessageTemplates.from_file(
+                data / "message_templates.yaml", privacy_url=settings.privacy_url
+            ),
+        )
+
+
 def build(settings: Settings) -> Container:
     durable_execution.configure(settings)
     engine = make_engine(settings.database_url)
     sessions = make_sessions(engine)
     clock = SystemClock()
+    data = ReferenceData.load(settings)
+    nudges = nudges_on(sessions, data, clock)
     return Container(
         settings=settings,
         engine=engine,
-        screening=_screening_if_llm(sessions, settings, clock),
+        schedules=scheduler.schedules(nudges, cron=settings.nudge_sweep_schedule),
+        screening=_screening_if_llm(sessions, settings, data, clock),
         recruitment=recruitment_on(sessions, clock),
         screening_stats=GetScreeningStats(stats=SqlScreeningStatsReadModel(sessions)),
     )
 
 
 def _screening_if_llm(
-    sessions: Sessions, settings: Settings, clock: Clock
+    sessions: Sessions, settings: Settings, data: ReferenceData, clock: Clock
 ) -> ScreeningUseCases | None:
     try:
         llm = build_llm_adapters(settings)
     except UserError as error:
         log.warning("applicant chat disabled, the LLM can't be built: %s", error)
         return None
-    return screening_on(sessions, settings, llm, clock)
+    return screening_on(sessions, data, llm, clock)
 
 
 def screening_on(
-    sessions: Sessions, settings: Settings, llm: LlmAdapters, clock: Clock
+    sessions: Sessions, data: ReferenceData, llm: LlmAdapters, clock: Clock
 ) -> ScreeningUseCases:
-    """The applicant chat. Reference data is read once here, so a broken YAML file stops the
-    app at startup rather than mid-conversation.
-
-    Most writes change one screening and go straight to the repository; the unit of work is
-    for the two that also write the candidate (qualifying, erasure)."""
-    data = settings.data_dir
-    templates = YamlMessageTemplates.from_file(
-        data / "message_templates.yaml", privacy_url=settings.privacy_url
-    )
+    """The applicant chat. Most writes change one screening and go straight to the repository;
+    the unit of work is for the two that also write the candidate (qualifying, erasure)."""
     screenings = SqlScreeningRepository(sessions)
     candidates = candidate_pipeline_on(sessions, clock)
     uow = SqlUnitOfWork(sessions)
     return ScreeningUseCases(
         start=StartScreening(
-            screenings=screenings, clock=clock, ids=Uuid7Ids(), templates=templates
+            screenings=screenings, clock=clock, ids=Uuid7Ids(), templates=data.templates
         ),
         handle_message=HandleApplicantMessage(
             screenings=screenings,
@@ -131,13 +148,24 @@ def screening_on(
             extractor=llm.extractor,
             reply_writer=llm.reply_writer,
             summariser=llm.summariser,
-            directory=YamlServiceAreaDirectory.from_file(data / "service_areas.yaml"),
-            knowledge=YamlKnowledgeBase.from_file(data / "faq.yaml"),
-            templates=templates,
+            directory=data.directory,
+            knowledge=data.knowledge,
+            templates=data.templates,
         ),
         erase=EraseApplicantData(
             screenings=screenings, candidates=candidates, uow=uow, clock=clock
         ),
+    )
+
+
+def nudges_on(sessions: Sessions, data: ReferenceData, clock: Clock) -> SendDueNudges:
+    """The re-engagement sweep. It needs no LLM: nudges are fixed templates."""
+    return SendDueNudges(
+        screenings=SqlScreeningRepository(sessions),
+        clock=clock,
+        directory=data.directory,
+        templates=data.templates,
+        messenger=WebChatMessenger(),
     )
 
 
