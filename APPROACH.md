@@ -502,6 +502,26 @@ Stateless API workers behind a queue, Postgres, WhatsApp Business API webhooks, 
 - **Due screenings are selected with `FOR UPDATE SKIP LOCKED`**, so concurrent sweeps don't do the same work twice. Idempotency remains the guarantee; locking is only an efficiency measure.
 - **A general task queue (Taskiq) comes in only if** there's work DBOS doesn't suit, such as high-volume fan-out. It would arrive together with the transactional outbox.
 
+**Where background work runs.** DBOS workflows run inside whatever process launched DBOS (section 3.9). There are three ways to deploy that:
+
+| | A. One process | B. Second process, same machine | C. Separate worker service |
+|---|---|---|---|
+| What it is | uvicorn runs the API and DBOS together | `python -m sazon.worker` next to uvicorn | Own container or service, **same image, different command** |
+| Isolation | None: shared interpreter lock, event loop and connection pool | Own interpreter lock, but shared memory and machine | Full: separate failure domain, resources and restarts |
+| Scaling | Together | Together | Independent: API on request rate, workers on queue depth |
+| Database | SQLite is fine | SQLite still works (shared file) | Needs Postgres |
+
+- **Build and demo: A.** The only background work is a nudge sweep every few minutes.
+- **Production: C.**
+  - B's only advantage is sharing a SQLite file, and production needs Postgres anyway (several API instances, cross-instance coordination in DBOS). Container platforms also expect one process type per container: a "web" and a "worker" from the same image.
+  - B is right only on a single VM with no orchestrator, such as systemd on one machine.
+- **What actually moves to the worker is the conversation turn, not the sweep.** WhatsApp's webhook expects a quick `200 OK`, but a turn's two LLM calls take 1–2 s or more, longer with retries. So the webhook saves the inbound message, enqueues a DBOS workflow and returns. The worker runs `HandleApplicantMessage`, with the LLM calls and the send as retryable steps.
+- **Routing is configuration, not a redesign.** Schedules and conversation workflows target named DBOS queues (`background`, `conversations`). Workers call `DBOS.listen_queues([...])` with those names; API instances listen to none. A setting such as `SAZON_PROCESS_ROLE=api|worker|all` controls this, with `all` locally (option A).
+  - Verified with two processes sharing one database: the worker ran all 6 scheduled ticks and the API process ran 0.
+  - `sazon/worker.py` is just another inbound entry point. It calls `bootstrap.build`, launches DBOS and blocks without serving HTTP. Use cases, composition root and hexagon are unchanged.
+- **Sizing.** At a 10× peak there are about 10 active conversations, each I/O-bound waiting on the LLM. **Two API instances and two workers** is plenty; the second of each is for availability, not load.
+- **Deploy API and worker together from one image.** DBOS ties workflow recovery to the application version, and scheduled ticks go to the latest version, so the two must not drift apart.
+
 ## 8. Build order
 
 1. Phase 1 doc (1–2 pages) — from section 5.
