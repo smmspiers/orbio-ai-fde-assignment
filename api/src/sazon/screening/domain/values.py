@@ -16,6 +16,8 @@ from sazon.screening.domain.criteria import ClarificationReason, Criterion
 from sazon.screening.domain.errors import InvalidAnswer
 
 MAX_NAME_LENGTH = 120
+# María-José, O'Brien (straight or curly apostrophe), Ma. Guadalupe
+_NAME_PUNCTUATION = frozenset(" -'.\u2019")
 MAX_YEARS_EXPERIENCE = 60
 HIRING_HORIZON = timedelta(days=180)
 
@@ -34,7 +36,9 @@ class FullName:
         cleaned = " ".join(self.value.split())
         if not cleaned:
             raise InvalidAnswer(ClarificationReason.EMPTY)
-        if len(cleaned) > MAX_NAME_LENGTH or any(ch.isdigit() for ch in cleaned):
+        if len(cleaned) > MAX_NAME_LENGTH or not all(
+            ch.isalpha() or ch in _NAME_PUNCTUATION for ch in cleaned
+        ):
             raise InvalidAnswer(ClarificationReason.NOT_A_NAME)
         object.__setattr__(self, "value", cleaned)
 

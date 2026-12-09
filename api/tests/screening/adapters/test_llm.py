@@ -33,6 +33,7 @@ from sazon.screening.application.dto import (
     ExperienceProposal,
     ExtractionContext,
     LicenceProposal,
+    NameProposal,
     ProposedAnswer,
     ReplyContext,
     StartDateProposal,
@@ -169,6 +170,19 @@ async def test_a_quote_the_applicant_never_wrote_is_sent_back_to_the_model() -> 
 
     assert len(model.requests) == 2
     assert extraction.answers[0].raw_quote == "¡SÍ, tengo!"
+
+
+async def test_a_name_not_written_as_in_the_message_is_sent_back_to_the_model() -> None:
+    garbled = {"full_name": {"quote": "soy Sofia Rossi", "value": "Sofia Rossi','unsure':false}},"}}
+    clean = {"full_name": {"quote": "soy Sofia Rossi", "value": "Sofia Rossi"}}
+    model = Scripted(output(language="es", answers=garbled), output(language="es", answers=clean))
+
+    extraction = await LlmMessageExtractor(model.model).extract(
+        extraction_context("soy Sofia Rossi")
+    )
+
+    assert len(model.requests) == 2
+    assert extraction.answers[0].proposal == NameProposal("Sofia Rossi")
 
 
 async def test_an_extraction_that_never_validates_is_an_outage() -> None:

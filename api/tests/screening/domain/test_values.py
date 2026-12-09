@@ -22,12 +22,17 @@ TODAY = date(2026, 12, 9)
 def test_full_name_collapses_whitespace_and_detects_a_surname() -> None:
     assert FullName("  Ana   García ").value == "Ana García"
     assert FullName("Ana García").has_surname
+    assert FullName("María-José O'Brien").value == "María-José O'Brien"
     assert not FullName("Ana").has_surname
 
 
 @pytest.mark.parametrize(
     ("raw", "reason"),
-    [("   ", ClarificationReason.EMPTY), ("R2D2", ClarificationReason.NOT_A_NAME)],
+    [
+        ("   ", ClarificationReason.EMPTY),
+        ("R2D2", ClarificationReason.NOT_A_NAME),
+        ("Sofia Rossi','unsure':false}},", ClarificationReason.NOT_A_NAME),
+    ],
 )
 def test_full_name_rejects_what_cannot_be_a_name(raw: str, reason: ClarificationReason) -> None:
     with pytest.raises(InvalidAnswer) as error:

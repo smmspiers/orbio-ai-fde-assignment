@@ -50,12 +50,17 @@ class LlmMessageExtractor:
 def _quotes_are_verbatim(
     ctx: RunContext[ExtractionContext], reading: MessageReading
 ) -> MessageReading:
-    """A quote the applicant never wrote would mislead the recruiter: send it back."""
+    """A quote the applicant never wrote would mislead the recruiter: send it back. The name
+    is copied as written too, which also catches a value garbled by broken output."""
     message = normalise(ctx.deps.applicant_message)
     for name, answer in reading.answers:
         if answer is not None and normalise(answer.quote) not in message:
             msg = f"The quote for {name} is not in the latest message. Copy their exact words."
             raise ModelRetry(msg)
+    name = reading.answers.full_name
+    if name is not None and normalise(name.value) not in message:
+        msg = "The full name must be written exactly as it appears in the latest message."
+        raise ModelRetry(msg)
     return reading
 
 
