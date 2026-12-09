@@ -17,9 +17,9 @@ The pitch: *move recruiters from screening to deciding.*
 
 Don't let a free-form LLM run the whole conversation. Use a **hybrid**:
 
-- A **deterministic state machine** owns the process: which fields are still missing, which stage comes next, and whether the candidate is qualified or disqualified.
-- The **LLM** handles the language: understanding messy answers, pulling out structured fields, and writing natural replies in the right tone and language.
-- **Validation is plain Python** (Pydantic plus business rules). It is never left to the LLM.
+- A **deterministic state machine** owns the process: which fields are still missing, which stage comes next, and whether the candidate is qualified or disqualified. In DDD terms it is the `Screening` aggregate plus the `ScreeningFlow` policy (section 3.4).
+- The **LLM** handles the language: understanding messy answers, pulling out structured fields, and writing natural replies in the right tone and language. It is just an outbound adapter behind a port.
+- **Business rules live in the pure-Python domain.** The edges check only the shape of the data (Pydantic in the adapters). Business rules are never left to the LLM.
 
 Why: the process is auditable and testable, it can't be talked out of a disqualification, and its behaviour is predictable for the client. The cost is less flexibility than a pure agent. That trade-off is worth explaining in the presentation.
 
@@ -56,21 +56,21 @@ persist message + state + events → reply
 
 ## 2b. LLM integration with PydanticAI
 
-**Every turn is extract → apply → reply: two model calls, with the code deciding in between.** The reply depends on things only the code knows: is that date in the past, is Vallecas a place we serve, does "no tengo carnet" disqualify, what comes next. So it can't be written by the same call that reads the applicant's message.
+PydanticAI lives **only inside the LLM outbound adapters**, which implement the `MessageExtractor` and `ReplyWriter` ports (section 3.5). The rest of the system never imports it.
 
-Each turn uses two PydanticAI agents. Their parts map directly onto "the LLM proposes, the code decides":
+**Every turn is extract → apply → reply: two model calls, with the code deciding in between.** The reply depends on things only the code knows: is that date in the past, is Vallecas a place we serve, does "no tengo carnet" disqualify, what comes next. So it can't be written by the same call that reads the applicant's message.
 
 | PydanticAI feature | How it's used here |
 |---|---|
-| `extraction_agent`, `output_type=Extraction` | Reads the candidate's message and returns plain data: proposed field values (each with the raw quote and a confidence), consent, recap confirmation, a question for the FAQ, a request for a human, opt-out, abuse, and the message's language. It has no tools and can't change anything. |
-| Our code, between the calls | Validates the proposals, applies the rules and runs the state machine (steps 2–3 of the loop). |
-| `reply_agent`, `output_type=AgentReply` | Writes the message from what the code decided: what happened this turn (saved, needs clarification, disqualified…), the next action, any FAQ answer, and the language. |
-| `@agent.instructions` (dynamic) | Built each turn from the state machine. The extraction agent is told what was just asked, so a bare "sí" means consent or confirmation as appropriate, and today's date, so "en dos semanas" becomes a date. |
+| `extraction_agent`, `output_type=Extraction` | Implements `MessageExtractor`. Reads the applicant's message and returns plain data: proposed answers (each with the raw quote and a confidence), consent, recap confirmation, a question for the FAQ, a request for a human, opt-out, abuse, and the message's language. It has no tools and can't change anything. |
+| The use case, between the calls | **Apply**: turns proposals into value objects and calls the `Screening` aggregate's methods, in an order the code chooses. The aggregate enforces the rules; `ScreeningFlow` decides what's next. |
+| `reply_agent`, `output_type=AgentReply` | Implements `ReplyWriter`. Writes the message from what the code decided: the effects of this turn (accepted, needs clarification, disqualified…), the next action, any FAQ answer, and the language. |
+| `@agent.instructions` (dynamic) | Built from `ExtractionContext` and `ReplyContext`, read-only snapshots from the application layer. The extractor is told what was just asked, so a bare "sí" means consent or confirmation as appropriate, and today's date, so "en dos semanas" becomes a date. |
 | `@agent.output_validator` + `ModelRetry` | Checks on the reply: short enough for a chat message, one question, the right language. Checks on the extraction: each proposal has the right shape for its criterion. A failure goes back to the model to retry instead of reaching the candidate. |
 | A separate small `summary_agent` with `output_type=CandidateSummary` | Writes the post-conversation summary and recruiter notes. |
 | The transcript as context | Both agents get the recent messages in their instructions. No PydanticAI message history is stored: the transcript is the only record of the conversation. |
 | A model per agent | Extraction is a structured-output task and may run on a smaller, cheaper model than the reply, which carries the tone. The evals decide (section 2c). |
-| `TestModel` / `FunctionModel` | Unit tests run with no API calls; the scenario evals use the real models. |
+| `TestModel` / `FunctionModel` | Integration tests for the adapters run with no API calls. The application tests use hand-written fakes of the two ports and don't touch PydanticAI at all. The scenario evals use the real models. |
 | `FallbackModel` | Primary model → backup provider when an API outage happens. |
 | Logfire / OpenTelemetry instrumentation | Traces every turn: both calls, with tokens and latency. Good to show in the demo. |
 
@@ -135,46 +135,189 @@ These numbers are estimates. The eval harness will log real token usage per conv
 
 *Honesty note for the presentation:* the AI tool used to build this is made by one of the vendors being compared. The eval exists partly so the model choice rests on measured results.
 
-## 3. Components
+## 3. Backend architecture: strict hexagonal + DDD
+
+### 3.1 Rules (and how they're enforced)
+
+1. **Dependencies point inward only:** adapters → application → domain. Nothing in an inner layer imports from an outer one.
+2. **The domain is pure Python.** Frozen dataclasses and the standard library only. No Pydantic, PydanticAI, FastAPI or SQLAlchemy imports. All business rules live here: what disqualifies, which stage comes next, what counts as a valid answer.
+3. **The application layer** holds the use cases and defines the **ports** as `typing.Protocol`s:
+   - *inbound (driving) ports*: the use-case interfaces
+   - *outbound (driven) ports*: repositories, unit of work, the LLM agent, the service-area directory, the knowledge base, the event bus and the clock
+
+   It orchestrates; it makes no business decisions itself.
+4. **Adapters** implement the ports. FastAPI, the scheduler and the voice webhook drive the application. SQLAlchemy, PydanticAI, the YAML files and the event bus are driven by it. Frameworks appear only here.
+5. **Bounded contexts don't import each other.** They communicate only through integration events in a shared `contracts` package.
+6. **One composition root** (`bootstrap.py`) wires the adapters into the use cases with manual dependency injection: explicit, and no container magic.
+7. **The rules are checked in CI by `import-linter`.** There are layer contracts per context and independence contracts between contexts, so a forbidden import fails the build rather than relying on discipline.
+
+### 3.2 Strategic design: subdomains and bounded contexts
+
+| Bounded context | Subdomain type | Responsibility |
+|---|---|---|
+| **Screening** | **Core**: this is the product | Running a screening conversation with an *Applicant*: consent, criteria, knockouts, outcome, nudges, the transcript. |
+| **Recruitment** | Supporting | The recruiter's view of a *Candidate* after screening: pipeline status (new → shortlisted → interview → hired/rejected), notes, decisions. |
+| **Analytics** | Supporting (read side only) | Projections built from events: completion rate, drop-off by stage, durations, outcomes by city. It has no aggregates; it is CQRS read models. |
+| Service areas, FAQ knowledge | Generic | Reference data, accessed through ports. They don't get their own context. |
+
+The **same person is modelled differently in each context**, which is the point of having separate contexts:
+- In Screening they are an `Applicant` whose answers are still being collected and validated.
+- In Recruitment they are a `Candidate` with a pipeline status and recruiter notes.
+
+Recruitment only ever sees the published `ScreeningCompleted` integration event. It never sees Screening's internal model.
+
+**Context map:** Screening publishes events (Screening is upstream, using a published language). Recruitment and Analytics consume them, each through its own translation layer (anti-corruption layer). For now an in-process event bus carries them. In production that becomes a transactional outbox feeding a queue, with no change to either domain.
+
+### 3.3 Ubiquitous language (used in code, docs and the UI)
+
+| Term | Meaning |
+|---|---|
+| **Applicant** | The person being screened. |
+| **Screening** | One screening attempt by one applicant. |
+| **Criterion** | A required piece of information: name, licence, location, availability, schedule, experience, start date. |
+| **Knockout criterion** | A criterion that can disqualify: licence, location. |
+| **Answer** | A validated value for a criterion, together with the candidate's exact words (raw quote) and a confidence level. |
+| **Clarification** | A follow-up question asked when an answer was invalid or ambiguous. |
+| **Outcome** | Qualified, Disqualified (with reason), Abandoned, Escalated, or Opted out. |
+| **Nudge** | A follow-up message sent when the applicant goes quiet. |
+| **Service area** | A covered country/city/zone. |
+| **Candidate** | A screened applicant in the recruitment pipeline. |
+| **Recruiter** | A Grupo Sazón user who makes the final decision. |
+
+### 3.4 Tactical design: Screening context
+
+**Aggregates**
+- **`Screening`** (aggregate root). Holds the consent, the answers by criterion, the stage, the language, clarification counts, the outcome and the timestamps. It enforces these invariants:
+  - No answers can be recorded before consent is given.
+  - No changes are allowed once there is an outcome.
+  - A failed knockout criterion immediately sets the outcome to Disqualified and raises `ApplicantDisqualified`.
+  - The screening can only complete when every criterion is answered *and* the applicant has confirmed the recap.
+  - Corrections are allowed until confirmation; correcting a knockout answer to a failing value disqualifies.
+  - After N clarifications on the same criterion, the answer is accepted with low confidence or the screening is escalated.
+- **`Conversation`** (a separate aggregate, linked by `ScreeningId`). An append-only transcript of messages, which is also the LLM's conversation context. It's separate so the transcript, which keeps growing, doesn't bloat the Screening aggregate or its transactions.
+
+**Value objects:** `FullName`, `LicenceStatus`, `Location(country, city, zone)`, `Availability` (a set), `SchedulePreference` (a set), `DeliveryExperience(years, platforms)`, `StartDate`, `Language`, `Consent`, `Answer[T](value, raw_quote, confidence)`, `Outcome`, `DisqualificationReason`.
+
+**Domain services and policies** (pure functions):
+- **`ScreeningFlow`** decides the next action from the aggregate's state: `Ask(criterion)`, `Clarify(criterion, reason)`, `ConfirmRecap`, `Close(outcome)` or `Escalate`. **This is the state machine from section 2.**
+- **`EligibilityPolicy`** holds the knockout rules.
+- **`ReengagementPolicy`** decides, given the time since the last message and the nudges already sent, whether to nudge, how many times, and when to mark the screening abandoned.
+
+**Domain events:** `ScreeningStarted`, `ConsentGiven`, `AnswerRecorded`, `AnswerRejected`, `ApplicantDisqualified`, `ScreeningCompleted`, `ScreeningAbandoned`, `EscalationRequested`, `ApplicantOptedOut`, `NudgeSent`. Aggregates collect them, and the unit of work publishes them **after commit**.
+
+**What the domain does *not* do:**
+- **Natural-language parsing.** The LLM adapter turns "en dos semanas" into a proposed ISO date with the raw quote attached. The domain only validates the result (not in the past, within the hiring horizon), using `Clock`.
+- **Looking up the service area.** The application layer resolves the text to a `Location` through the `ServiceAreaDirectory` port and passes the coverage result into the aggregate. The aggregate then applies the rule "not covered ⇒ disqualified".
+
+### 3.5 Ports (Screening)
+
+| Direction | Port | Implemented by |
+|---|---|---|
+| Inbound | `StartScreening`, `HandleApplicantMessage`, `SendDueNudges`, `GetScreening` (query), `EraseApplicantData` | FastAPI routes, scheduler job, voice webhook |
+| Outbound | `ScreeningRepository`, `ConversationRepository`, `UnitOfWork` | SQLAlchemy adapter (+ in-memory fakes for tests) |
+| Outbound | **`MessageExtractor`**: `extract(ExtractionContext) -> Extraction` | PydanticAI extraction agent (+ a scripted fake for tests) |
+| Outbound | **`ReplyWriter`**: `write(ReplyContext) -> str` | PydanticAI reply agent (+ a fake for tests) |
+| Outbound | `ScreeningSummariser`: `summarise(screening, transcript) -> Summary` | PydanticAI adapter |
+| Outbound | `ServiceAreaDirectory`, `KnowledgeBase` | YAML / FAQ-file adapters (later a vector store for RAG) |
+| Outbound | `EventPublisher`, `Clock`, `IdGenerator` | In-process bus, system clock, UUID generator |
+
+**How the LLM fits in without breaking the hexagon:**
+- The two LLM adapters are ordinary outbound adapters: they take a read-only context and return data. They have no database access, no business rules and no way to change state.
+- **Apply** happens in the use case. It turns each proposal into a value object (resolving places through `ServiceAreaDirectory`) and calls the aggregate's methods in an order the code chooses: abuse and opt-out first, then consent, then answers in asking order, then the recap. A proposal that can't become a valid value becomes a clarification.
+- Every state change goes through aggregate methods, so the invariants hold whatever the model extracts.
+- The reply is written after the apply step, so it always reflects what the code decided.
+
+**One turn through the layers:**
+```
+HTTP POST /screenings/{id}/messages          (inbound adapter: DTO → command)
+  → HandleApplicantMessage.execute(cmd)      (application)
+      uow: load Screening + Conversation
+      conversation.append(inbound message)
+      extraction = extractor.extract(ExtractionContext.of(screening, conversation))   ← LLM call 1: read
+      apply: proposals → value objects → Screening aggregate methods (invariants, events)
+      reply = reply_writer.write(ReplyContext.of(screening, effects, ScreeningFlow.next_action(screening)))
+                                                                                  ← LLM call 2: write
+      conversation.append(reply)
+      uow.commit() → publish events
+  → ScreeningCompleted → Recruitment ACL → CreateCandidate;  Analytics projector updates
+  ← ReplyDTO                                  (inbound adapter: result → JSON)
+```
+
+### 3.6 Recruitment and Analytics (kept deliberately thin)
+
+- **Recruitment.** A `Candidate` aggregate with these invariants: valid pipeline transitions only, and a rejection needs a reason. Commands: `ShortlistCandidate`, `RejectCandidate`, `AddRecruiterNote`, `ScheduleInterview` (bonus). An event handler, `OnScreeningCompleted`, creates the Candidate through the translation layer.
+- **Reads use CQRS.** The dashboard's list, filter and detail views go through **query ports** that return read DTOs straight from SQL, not through aggregates. Aggregates exist to protect invariants on writes, and loading them just to render a table is wasted work.
+- **Analytics.** Only projections and query ports, nothing else.
+
+### 3.7 Package layout
 
 ```
-app/
-  core/
-    models.py        # Pydantic: CandidateProfile, ScreeningFields, enums, ConversationState
-    validation.py    # field validators, service-area matching, DQ rules
-    state_machine.py # stages, transitions, next-action logic (no LLM, fully unit-tested)
-    agent.py         # PydanticAI agents: extraction + reply, dynamic instructions, output validators
-    summary.py       # summary_agent (post-conversation)
-    llm_config.py    # model choice from env (LLM_MODEL), FallbackModel, settings
-    prompts/         # persona + stage guidance (ES/EN)
-  api/
-    chat.py          # candidate chat endpoints (SSE/WebSocket streaming)
-    recruiter.py     # list/filter/detail/actions/analytics endpoints
-  channels/
-    voice.py         # bonus: voice adapter that reuses the same agent core
-web/                 # React + TS (Vite): /apply chat + /recruiter dashboard
-  src/api/types.ts   # generated from FastAPI's OpenAPI schema
-  jobs/
-    reengagement.py  # nudges for silent candidates, marks drop-offs
-  storage/
-    db.py            # SQLite via SQLModel (Postgres-ready)
+backend/
+  pyproject.toml                 # incl. [tool.importlinter] contracts
+  src/sazon/
+    shared_kernel/               # EntityId, AggregateRoot, DomainEvent, Language, Clock protocol
+    contracts/                   # integration events (published language between contexts)
+    screening/
+      domain/
+        model/                   # screening.py, conversation.py, value_objects.py, criteria.py
+        policies/                # flow.py, eligibility.py, reengagement.py
+        events.py  errors.py
+      application/
+        ports/                   # inbound.py, outbound.py (Protocols)
+        use_cases/               # start_screening.py, handle_applicant_message.py, send_due_nudges.py, ...
+        dto.py                   # commands, ExtractionContext, Extraction, ReplyContext, read DTOs
+      adapters/
+        inbound/
+          http/                  # FastAPI routers + Pydantic request/response schemas
+          cli/                   # terminal chat for fast iteration
+          scheduler/             # APScheduler job → SendDueNudges
+          voice/                 # bonus
+        outbound/
+          persistence/           # SQLAlchemy tables, mappers, repositories, UoW
+          llm/                   # PydanticAI extraction + reply agents, prompts (ES/EN), model config, summariser
+          service_areas/         # YAML directory (+ aliases, fuzzy matching)
+          knowledge/             # FAQ knowledge base
+    recruitment/  (domain / application / adapters, same shape)
+    analytics/    (application / adapters: projections + queries)
+    bootstrap.py                 # composition root: wires adapters → use cases
+    main.py                      # FastAPI app factory (mounts each context's routers)
   config/
-    service_areas.yaml  # cities/zones per country, plus aliases
-    faq.md              # bonus RAG: job details, pay, vehicle, etc.
-tests/
-  unit/              # validators, state machine
-  evals/             # simulated-candidate scenarios (LLM plays candidate personas)
+    service_areas.yaml
+    faq.md
+  tests/
+    unit/domain/                 # pure, no mocks needed
+    unit/application/            # in-memory repos + fake extractor and reply writer
+    integration/adapters/        # SQLite repos; PydanticAI adapter with TestModel/FunctionModel
+    contract/                    # same test suite run against fake and real adapters of a port
+    evals/                       # simulated-candidate scenarios against the real models
+web/                             # React + TS (Vite) — outside the hexagon; talks only to the HTTP API
+  src/api/types.ts               # generated from FastAPI's OpenAPI schema
 ```
 
-**Stack**
+### 3.8 Trade-offs (to raise in the presentation)
+
+- **More code.** There are mapping layers between domain ↔ ORM and domain ↔ API DTOs, and duplicated shapes. Mitigations:
+  - only two real contexts, plus a read-only analytics side
+  - manual dependency injection
+  - an in-process event bus
+  - a CQRS read side, so queries skip the mapping
+- **Pydantic is kept out of the domain.** The domain is fully independent of frameworks, at the cost of writing validation twice: once at the edge (shape) and once in the domain (business rules). That's deliberate: shape checks vs. invariants.
+- **What we get back:**
+  - Swapping the LLM, the channel (web / WhatsApp / voice) or the database is an adapter change.
+  - The domain and use cases are tested quickly with no LLM or database.
+  - The "LLM is only an adapter" story directly answers "how do you stop the AI going off-script?".
+- **What I'd watch:** over-engineering for an assignment of this size. The rule is "strict boundaries, minimal ceremony": no generic repository base classes, no command bus framework.
+
+### 3.9 Stack
 - **Backend: Python + FastAPI.** A JSON API only (no server-rendered HTML). It serves the chat endpoints, the recruiter endpoints and the channel webhooks.
 - **Frontend: React + TypeScript (Vite).** One app with two areas:
   - `/apply/:id`: a mobile-first candidate chat that looks like WhatsApp. It streams replies over SSE or WebSocket.
   - `/recruiter`: the dashboard. Candidate table with filters, a detail view (summary, extracted fields, transcript), actions (advance, reject, notes) and an analytics page.
   - TanStack Query for data fetching, and Tailwind + shadcn/ui so it looks finished without spending long on design.
-  - **TypeScript types are generated from FastAPI's OpenAPI schema** (`openapi-typescript`). The Pydantic models are then the single source of truth from the LLM output all the way to the UI.
-- **Storage: SQLite + SQLModel**, ready to move to Postgres. Tables: `candidates`, `conversations`, `messages`, `events` (stage transitions, which drive analytics and drop-off tracking). The extracted fields are also stored as JSON.
-- **LLM layer: PydanticAI.** See section 2b.
+  - **TypeScript types are generated from FastAPI's OpenAPI schema** (`openapi-typescript`). The HTTP adapter's Pydantic schemas are then the single source of truth for the API contract, and the frontend can't drift from the backend.
+- **Storage: SQLAlchemy 2.0 + Alembic** in the persistence adapter, on SQLite now and Postgres later. The ORM tables and the domain objects are kept separate, joined by explicit mappers. There's a table per aggregate, an `events` table (which feeds analytics and becomes the outbox later), and read-model tables or views for the dashboard. The extracted answers are also stored as JSON.
+- **LLM layer: PydanticAI**, used only inside the `llm` outbound adapter. See section 2b.
+- **Architecture checks: `import-linter`** in CI. Also `mypy --strict`, `ruff` and `pytest`.
 - **Scheduler: APScheduler** (or a simple polling loop) for re-engagement.
 
 ## 4. Data model (screening fields)
@@ -230,10 +373,11 @@ Stateless API workers behind a queue, Postgres, WhatsApp Business API webhooks, 
 ## 8. Build order
 
 1. Phase 1 doc (1–2 pages) — from section 5.
-2. `models` + `validation` + `state_machine` with unit tests (no LLM yet).
-3. PydanticAI extraction and reply agents (dynamic instructions, output validators).
-4. Eval harness + first model comparison, then lock in the LLM choice.
-5. Storage + post-conversation summary.
-6. FastAPI endpoints → React candidate chat + recruiter dashboard.
-7. Bonus features: language → re-engagement/analytics → voice.
-8. README, sample conversations (exported from evals), demo video.
+2. Skeleton + `import-linter` contracts, then the Screening domain (aggregates, value objects, `ScreeningFlow`, policies, events) with unit tests. No frameworks yet.
+3. Application layer: ports, use cases (including the apply step), tested with in-memory adapters and fakes of the LLM ports.
+4. LLM adapters (PydanticAI extraction and reply agents, instructions, output validators).
+5. Eval harness + first model comparison, then lock in the LLM choice.
+6. Persistence adapter (SQLAlchemy + Alembic) + summariser + Recruitment context + analytics projections.
+7. HTTP inbound adapter (FastAPI) → React candidate chat + recruiter dashboard.
+8. Bonus features: language → re-engagement (scheduler adapter) → voice (another inbound adapter).
+9. README, sample conversations (exported from evals), demo video.
