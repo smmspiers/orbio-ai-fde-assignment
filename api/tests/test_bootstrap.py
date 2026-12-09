@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from sazon.bootstrap import build
 from sazon.main import create_app
-from sazon.platform.settings import Settings, export_provider_keys
+from sazon.platform.settings import ROOT, Settings, export_provider_keys
 from support.database import migrate
 
 
@@ -74,3 +74,9 @@ def test_provider_keys_come_from_the_env_file(
     assert os.environ["ANTHROPIC_API_KEY"] == "from-file"
     assert os.environ["OPENAI_API_KEY"] == "from-environment"  # the environment wins
     assert "SAZON_LLM_MODEL" not in os.environ
+
+
+def test_relative_sqlite_paths_mean_the_repository_root() -> None:
+    settings = Settings(database_url="sqlite:///./sazon.db", dbos_system_database_url="sqlite://")
+    assert settings.database_url == f"sqlite:///{ROOT / 'sazon.db'}"
+    assert settings.dbos_system_database_url == "sqlite://"  # anything else is left alone

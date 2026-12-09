@@ -6,7 +6,7 @@
     "node": ">=26.15.0"
   },
   "scripts": {
-    "dev": "pnpm run --parallel \"/^dev:/\"",
+    "dev": "pnpm run \"/^dev:/\"",
     "dev:api": "uv run --package sazon-api uvicorn sazon.main:create_app --factory --reload --reload-dir api/src",
     "dev:web": "pnpm --filter web dev",
     "gen:api-types": "uv run --package sazon-api python -m sazon.export_openapi web/openapi.json && pnpm --filter web gen:api-types",
@@ -17,6 +17,7 @@
     "test": "uv run pytest api && pnpm --filter web test",
     "build": "pnpm --filter web build",
     "eval": "cd api && uv run python -m evals",
+    "db:migrate": "cd api && uv run alembic upgrade head",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

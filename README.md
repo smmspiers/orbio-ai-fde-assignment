@@ -28,6 +28,10 @@ cp .env.example .env
 
 Then add the API key for the provider in `SAZON_LLM_MODEL`.
 
+```bash
+pnpm db:migrate
+```
+
 ## Develop
 
 Run the API (http://localhost:8000) and the web app (http://localhost:5173) together:
@@ -50,10 +54,10 @@ Lint (Biome, ruff, import-linter architecture contracts), type checks (ty, TypeS
 pnpm check
 ```
 
-Database migrations (Alembic, run from `api/`):
+After pulling new migrations, update the local database (Alembic; the SQLite files live at the repository root):
 
 ```bash
-cd api && uv run alembic upgrade head
+pnpm db:migrate
 ```
 
 ## Layout

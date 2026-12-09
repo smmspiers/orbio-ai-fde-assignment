@@ -8,9 +8,12 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import dotenv_values
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ENV_FILE = Path(__file__).resolve().parents[4] / ".env"  # the repository root, wherever we run
+ROOT = Path(__file__).resolve().parents[4]  # the repository
+ENV_FILE = ROOT / ".env"
+_RELATIVE_SQLITE = "sqlite:///./"
 
 # Provider credentials PydanticAI reads from the environment, e.g. ANTHROPIC_API_KEY.
 _PROVIDER_KEY = re.compile(r"[A-Z][A-Z0-9_]*_API_KEY")
@@ -41,6 +44,15 @@ class Settings(BaseSettings):
     # Linked from the greeting, next to the consent request. Placeholder until the client's
     # privacy notice exists.
     privacy_url: str = "https://gruposazon.example/privacidad"
+
+    @field_validator("database_url", "dbos_system_database_url")
+    @classmethod
+    def _sqlite_from_the_root(cls, url: str) -> str:
+        """A relative SQLite path means the repository root, so the dev server (run from the
+        root) and Alembic (run from ``api/``) use the same file."""
+        if url.startswith(_RELATIVE_SQLITE):
+            return f"sqlite:///{ROOT / url.removeprefix(_RELATIVE_SQLITE)}"
+        return url
 
 
 def export_provider_keys(settings: Settings) -> None:
