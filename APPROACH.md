@@ -140,13 +140,13 @@ These numbers are estimates. The eval harness will log real token usage per conv
 ### 3.1 Rules (and how they're enforced)
 
 1. **Dependencies point inward only:** adapters → application → domain. Nothing in an inner layer imports from an outer one.
-2. **The domain is pure Python.** Frozen dataclasses and the standard library only. No Pydantic, PydanticAI, FastAPI or SQLAlchemy imports. All business rules live here: what disqualifies, which stage comes next, what counts as a valid answer.
+2. **The domain is pure Python.** Frozen dataclasses and the standard library only. No Pydantic, PydanticAI, FastAPI or SQLModel imports. All business rules live here: what disqualifies, which stage comes next, what counts as a valid answer.
 3. **The application layer** holds the use cases and defines the **ports** as `typing.Protocol`s:
    - *inbound (driving) ports*: the use-case interfaces
    - *outbound (driven) ports*: repositories, unit of work, query services, the LLM agent, the service-area directory, the knowledge base, the candidate pipeline and the clock
 
    It orchestrates; it makes no business decisions itself.
-4. **Adapters** implement the ports. FastAPI, the scheduler and the voice webhook drive the application. SQLAlchemy, PydanticAI and the YAML files are driven by it. Frameworks appear only here.
+4. **Adapters** implement the ports. FastAPI, the scheduler and the voice webhook drive the application. SQLModel, PydanticAI and the YAML files are driven by it. Frameworks appear only here.
 5. **Bounded contexts don't import each other's domain or application internals.** The only permitted crossing is one outbound adapter: Screening's `CandidatePipeline` adapter calls Recruitment's inbound port (section 3.2).
 6. **One composition root** (`bootstrap.py`) wires the adapters into the use cases with manual dependency injection: explicit, and no container magic.
 7. **The rules are checked in CI by `import-linter`.** There are layer contracts per context and independence contracts between contexts, so a forbidden import fails the build rather than relying on discipline.
@@ -228,7 +228,7 @@ It enforces these invariants:
 | Direction | Port | Implemented by |
 |---|---|---|
 | Inbound | `StartScreening`, `HandleApplicantMessage`, `SendDueNudges`, `EraseApplicantData` | FastAPI routes, scheduler job, voice webhook |
-| Outbound | `ScreeningRepository`, `UnitOfWork` | SQLAlchemy adapter (+ in-memory fakes for tests) |
+| Outbound | `ScreeningRepository`, `UnitOfWork` | SQLModel adapter (+ in-memory fakes for tests) |
 | Outbound | `CandidatePipeline`: `submit(QualifiedApplicant)` | Translation adapter → Recruitment's `CreateCandidate` inbound port |
 | Outbound | Read models: `ScreeningStatsReadModel`, behind the `GetScreeningStats` query service (analytics) | SQL adapter in `read_model/` (section 3.6) |
 | Outbound | **`MessageExtractor`**: `extract(ExtractionContext) -> Extraction` | PydanticAI extraction agent (+ a scripted fake for tests) |
@@ -294,49 +294,108 @@ The alternative is eventual consistency: save the Screening, then create the Can
 
   Each query is an application **query service**, called through an inbound port exactly like a use case: `ListCandidates`, `GetCandidateDetail` and `GetPipelineOverview` in Recruitment, `GetScreeningStats` in Screening. A query service reads through an outbound **read-model** port that returns read DTOs, never aggregates. SQL adapters in `adapters/outbound/read_model/` implement those ports, one module per read model, apart from `persistence/` (the write side). Commands go through aggregates, which exist to protect invariants; reads don't need that protection.
 
-### 3.7 Package layout
+### 3.7 Repository and package layout
+
+**The monorepo.** A uv workspace for Python and a pnpm workspace for TypeScript, sharing one root:
 
 ```
-backend/
-  pyproject.toml                 # incl. [tool.importlinter] contracts
-  src/sazon/
-    shared_kernel/               # EntityId, Language, Clock protocol
-    screening/
-      domain/
-        model/                   # screening.py (aggregate + Message), value_objects.py, criteria.py
-        policies/                # flow.py, eligibility.py, reengagement.py
-        errors.py
-      application/
-        ports/                   # inbound.py, outbound.py, queries.py (Protocols)
-        use_cases/               # start_screening.py, handle_applicant_message.py, send_due_nudges.py, ...
-        dto.py                   # commands, ExtractionContext, Extraction, ReplyContext, QualifiedApplicant, read DTOs
-      adapters/
-        inbound/
-          http/                  # FastAPI routers + Pydantic request/response schemas
-          cli/                   # terminal chat for fast iteration
-          scheduler/             # APScheduler job → SendDueNudges
-          voice/                 # bonus
-        outbound/
-          persistence/           # SQLAlchemy tables, mappers, repository, UoW, SQL query services
-          llm/                   # PydanticAI extraction + reply agents, prompts (ES/EN), model config, summariser
-          service_areas/         # YAML directory (+ aliases, fuzzy matching)
-          knowledge/             # FAQ knowledge base
-          recruitment/           # CandidatePipeline adapter: the one cross-context translation layer
-    recruitment/  (domain / application / adapters, same shape)
-    bootstrap.py                 # composition root: wires adapters → use cases
-    main.py                      # FastAPI app factory (mounts each context's routers)
-  config/
-    service_areas.yaml
-    faq.md
-  tests/
-    unit/domain/                 # pure, no mocks needed
-    unit/application/            # in-memory repos + fake extractor and reply writer
-    integration/adapters/        # SQLite repos; PydanticAI adapter with TestModel/FunctionModel
-    contract/                    # same test suite run against fake and real adapters of a port
-    evals/                       # simulated-candidate scenarios against the real models
-web/                             # React + TS (Vite) — outside the hexagon; talks only to the HTTP API
-  src/api/types.ts               # generated from FastAPI's OpenAPI schema
+/
+  pyproject.toml          # uv workspace root: [tool.uv.workspace] members = ["api"]; shared dev tools (ruff, mypy, pytest)
+  uv.lock
+  pnpm-workspace.yaml     # packages: ["web"]
+  package.json            # root scripts: dev (api + web together), gen:api-types, lint, test
+  pnpm-lock.yaml
+  api/                    # Python (uv workspace member)
+  web/                    # React + TS (pnpm workspace member); outside the hexagon, talks only to the HTTP API
+  docs/                   # Phase 1 process design, architecture notes, sample conversations
 ```
+
+The two halves are linked by **one generated contract**:
+- `api` exports its OpenAPI schema.
+- `pnpm gen:api-types` turns it into `web/src/api/types.ts`.
+- CI regenerates the types and fails if the result differs from what's committed, so the frontend can't drift from the API.
+
+**The `api/` directory:**
+
+```
+api/
+  pyproject.toml                      # package "sazon-api"; runtime deps; [tool.importlinter] contracts
+  alembic.ini
+  migrations/                         # Alembic env + versions (one SQLModel metadata for all contexts)
+  data/                               # service_areas.yaml, faq.md: reference data, not code
+  src/sazon/
+    shared_kernel/                    # deliberately tiny: ScreeningId/CandidateId, Language, Clock protocol
+    screening/                        # ── bounded context (core)
+      domain/                         # pure Python: no framework imports
+        screening.py                  # aggregate root + Message entity
+        values.py                     # FullName, Location, Availability, Answer[T], Outcome, …
+        criteria.py                   # the criteria and which ones are knockouts
+        flow.py                       # ScreeningFlow: the state machine (next action)
+        eligibility.py                # EligibilityPolicy
+        reengagement.py               # ReengagementPolicy
+        errors.py
+      application/                    # use cases + ports: depends only on domain
+        ports/
+          inbound.py                  # use-case Protocols that the driving adapters depend on
+          outbound.py                 # ScreeningRepository, UnitOfWork, MessageExtractor, ReplyWriter, ScreeningSummariser,
+                                      # ServiceAreaDirectory, KnowledgeBase, CandidatePipeline, Clock,
+                                      # ScreeningStatsReadModel
+        use_cases/                    # one module per use case (the write side)
+          start_screening.py
+          handle_applicant_message.py
+          send_due_nudges.py
+          erase_applicant_data.py
+        queries/                      # the read side: query services (GetScreeningStats) + read DTOs
+        dto.py                        # commands, ExtractionContext, Extraction, ReplyContext, QualifiedApplicant
+      adapters/
+        driving/                      # call INTO the application
+          http.py                     # FastAPI router + Pydantic request/response schemas
+          scheduler.py                # periodic job → SendDueNudges
+          voice.py                    # bonus
+        driven/                       # called BY the application (implement outbound ports)
+          persistence/                # the write side: SQLModel tables, mappers, repositories, UoW
+          read_model/                 # the read side: SQL read models behind the query services
+          llm/                        # PydanticAI extraction + reply agents, prompts (ES/EN), summariser
+          service_areas.py            # YAML-backed directory (aliases, fuzzy matching)
+          knowledge.py                # FAQ knowledge base
+          candidate_pipeline.py       # the ONE cross-context adapter → Recruitment's inbound port
+    recruitment/                      # ── bounded context (supporting); same shape, much smaller
+      domain/candidate.py
+      application/{ports/, use_cases/, queries/, dto.py}  # queries/: ListCandidates, GetCandidateDetail, …
+      adapters/driving/http.py
+      adapters/driven/{persistence/, read_model/}
+    platform/                         # technical plumbing shared by adapters, NOT domain:
+                                      # settings, async DB engine + task-scoped sessions, logging/Logfire
+    bootstrap.py                      # composition root: builds adapters, injects them into use cases
+    main.py                           # create_app(): FastAPI, mounts each context's router, lifespan
+  tests/
+    screening/
+      domain/                         # pure unit tests, no fakes needed
+      application/                    # use cases with in-memory repo + fake extractor and reply writer
+      adapters/                       # SQLite persistence; LLM adapter with PydanticAI TestModel
+    recruitment/
+    contract/                         # one test suite per port, run against the fake AND the real adapter
+  evals/                              # scenario runner, personas, results; costs money, so not in default pytest
+```
+
+**How to read it:**
+- **Contexts first, then layers.** The top-level split is by bounded context (`screening/`, `recruitment/`); layers sit inside each one. A context reads as one self-contained unit, and pulling one out into its own uv workspace package later is a move, not a refactor. Splitting by layer first (`domain/screening`, `domain/recruitment`, …) would scatter each context across the tree.
+- **Inside each context, the three hexagon layers.**
+  - `domain/` is flat: about six modules, so no sub-packages.
+  - `application/` holds the ports and use cases.
+  - `adapters/` is split into **`driving/`** and **`driven/`**, so the side of the hexagon is visible from the path.
+- **Adapters are one file until they need to be more.** `http.py` and `service_areas.py` are single modules. Only `persistence/`, `read_model/` and `llm/` are packages, because they genuinely have several parts (tables + mappers + repositories + UoW; one module per read model; extraction agent + reply agent + prompts + summariser).
+- **`platform/` is not a layer.** It is technical plumbing that several adapters share (settings, database engine and session, observability). Domain and application code never import it. Keeping it separate stops it ending up in `shared_kernel/`.
+- **`shared_kernel/` is kept tiny on purpose.** Only things both contexts genuinely mean the same way: IDs, `Language`, the `Clock` protocol. Anything more would couple the contexts.
+- **`bootstrap.py` is the only place that knows every concrete class.** `main.py` only builds the FastAPI app. The eval runner also calls `bootstrap`, so both run exactly the same wiring.
+- **Tests mirror the source tree.** Evals live outside `tests/` because they call real models, cost money and are non-deterministic. They're run on purpose, not on every `pytest`.
+
+**What `import-linter` enforces** (in `api/pyproject.toml`):
+- For each context: `adapters` → `application` → `domain`. `domain` may import only `shared_kernel` and the standard library.
+- `screening` and `recruitment` are independent of each other, with one allowed exception: `screening.adapters.driven.candidate_pipeline` → `recruitment.application.ports.inbound`.
+- `platform` may be imported only by `adapters`, `bootstrap` and `main`.
+
+**Alternative considered:** making each bounded context its own uv workspace package (`api/screening`, `api/recruitment`). Then the dependencies declared in each `pyproject.toml` would enforce the boundaries physically. That is stronger than `import-linter`, but it means more packaging overhead for two contexts. It's worth mentioning as the next step if the codebase grows.
 
 ### 3.8 Trade-offs (to raise in the presentation)
 
@@ -359,7 +418,14 @@ web/                             # React + TS (Vite) — outside the hexagon; ta
   - `/recruiter`: the dashboard. Candidate table with filters, a detail view (summary, extracted fields, transcript), actions (advance, reject, notes) and an analytics page.
   - TanStack Query for data fetching, and Tailwind + shadcn/ui so it looks finished without spending long on design.
   - **TypeScript types are generated from FastAPI's OpenAPI schema** (`openapi-typescript`). The HTTP adapter's Pydantic schemas are then the single source of truth for the API contract, and the frontend can't drift from the backend.
-- **Storage: SQLAlchemy 2.0 + Alembic** in the persistence adapter, on SQLite now and Postgres later. The ORM tables and the domain objects are kept separate, joined by explicit mappers. There are tables for the screening, its messages, the answers (also stored as JSON) and the candidate. A `version` column supports optimistic locking. The query services read these same tables; there are no extra read tables.
+- **Storage: SQLModel + Alembic** in the persistence adapter, on SQLite now and Postgres later.
+  - **Async end to end.** Endpoints are `async def`, the I/O ports (repositories, read models, LLM agents, messenger) are coroutines, and the adapters use SQLModel's `AsyncSession` over `aiosqlite` (`psycopg` async on Postgres). A conversation turn spends most of its time waiting on two LLM calls, and async waits without holding a worker thread. The domain stays synchronous: it does no I/O.
+  - Settings and Alembic keep the plain database URL; `make_engine` switches it to the async driver. SQLite runs without a connection pool, because a pooled connection belongs to the event loop that opened it, and the tests and evals drive one database from more than one loop.
+  - **SQLModel is used only for table models** (`table=True`). The domain objects and the API schemas stay separate, joined by explicit mappers.
+  - That means deliberately *not* using SQLModel's headline feature, one class for table, API and validation, because that would tie the domain and the API to the database shape.
+  - What we still get: less boilerplate than plain SQLAlchemy, Pydantic-style typed models and a typed `select()`.
+  - Because SQLModel sits on SQLAlchemy, anything it doesn't cover (some async or relationship typing cases) can drop down to SQLAlchemy inside the same adapter.
+  - There are tables for the screening, its messages, the answers (also stored as JSON) and the candidate. A `version` column supports optimistic locking. The query services read these same tables; there are no extra read tables.
 - **LLM layer: PydanticAI**, used only inside the `llm` outbound adapter. See section 2b.
 - **Architecture checks: `import-linter`** in CI. Also `mypy --strict`, `ruff` and `pytest`.
 - **Scheduler: APScheduler** (or a simple polling loop) for re-engagement.
@@ -417,11 +483,11 @@ Stateless API workers behind a queue, Postgres, WhatsApp Business API webhooks, 
 ## 8. Build order
 
 1. Phase 1 doc (1–2 pages) — from section 5.
-2. Skeleton + `import-linter` contracts, then the Screening domain (the aggregate, value objects, `ScreeningFlow`, policies) with unit tests. No frameworks yet.
+2. Monorepo skeleton (uv + pnpm workspaces, `api/` + `web/`, root scripts) + `import-linter` contracts, then the Screening domain (the aggregate, value objects, `ScreeningFlow`, policies) with unit tests. No frameworks yet.
 3. Application layer: ports, use cases (including the apply step), tested with in-memory adapters and fakes of the LLM ports.
 4. LLM adapters (PydanticAI extraction and reply agents, instructions, output validators).
 5. Eval harness + first model comparison, then lock in the LLM choice.
-6. Persistence adapter (SQLAlchemy + Alembic) + summariser + Recruitment context + `CandidatePipeline` adapter + query services (dashboard and analytics).
+6. Persistence adapter (SQLModel + Alembic) + summariser + Recruitment context + `CandidatePipeline` adapter + query services (dashboard and analytics).
 7. HTTP inbound adapter (FastAPI) → React candidate chat + recruiter dashboard.
 8. Bonus features: language → re-engagement (scheduler adapter) → voice (another inbound adapter).
 9. README, sample conversations (exported from evals), demo video.
