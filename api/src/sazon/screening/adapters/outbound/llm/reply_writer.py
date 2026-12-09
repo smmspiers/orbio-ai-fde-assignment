@@ -6,14 +6,24 @@ from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
-from sazon.screening.adapters.outbound.llm.prompts import REPLY_INSTRUCTIONS, reply_prompt
+from sazon.screening.adapters.outbound.llm.prompts import LABELS, REPLY_INSTRUCTIONS, reply_prompt
 from sazon.screening.adapters.outbound.llm.running import run
 from sazon.screening.application.dto import ReplyContext
+from sazon.screening.domain.criteria import Criterion
 from sazon.screening.domain.flow import Close, ConfirmRecap
+from sazon.shared_kernel.language import Language
 
 MAX_CHARS = 320  # the process design asks for under ~300 characters
 MAX_CHARS_LONG = 900  # a recap or a closing message lists more
 SYSTEM_NAME = re.compile(r"\b[a-z]+(?:_[a-z]+)+\b")  # start_date, full_time: never for applicants
+# The prompt's English labels ("start date"), copied into a reply in another language. Not "name":
+# too short to tell from an applicant's own words.
+ENGLISH_LABEL = re.compile(
+    r"\b(?:"
+    + "|".join(re.escape(LABELS[c]) for c in Criterion if c is not Criterion.FULL_NAME)
+    + r")\b",
+    re.IGNORECASE,
+)
 
 
 class LlmReplyWriter:
@@ -57,5 +67,8 @@ def check_reply(ctx: RunContext[ReplyContext], reply: str) -> str:
         raise ModelRetry(msg)
     if leaked := SYSTEM_NAME.search(reply):
         msg = f"'{leaked.group()}' is a system name; say it in plain words."
+        raise ModelRetry(msg)
+    if ctx.deps.language is not Language.ENGLISH and (copied := ENGLISH_LABEL.search(reply)):
+        msg = f"'{copied.group()}' is English; write the whole reply in the applicant's language."
         raise ModelRetry(msg)
     return reply

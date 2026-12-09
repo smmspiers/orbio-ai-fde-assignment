@@ -238,13 +238,22 @@ async def test_the_reply_writer_gets_the_approved_faq_answer() -> None:
         "**Genial**, ¿dónde vives?",
         "   ",
         "Perfecto, tu start_date queda anotado. ¿Dónde vives?",
+        "¡Perfecto! Start date anotado: martes 15. ¿Dónde vives?",
     ],
-    ids=["two questions", "too long", "markdown", "empty", "system name"],
+    ids=["two questions", "too long", "markdown", "empty", "system name", "english label"],
 )
 async def test_a_reply_that_breaks_the_chat_rules_is_sent_back(bad: str) -> None:
     model = Scripted(text(bad), text("Genial, ¿dónde vives?"))
     assert await LlmReplyWriter(model.model).write(reply_context()) == "Genial, ¿dónde vives?"
     assert len(model.requests) == 2
+
+
+async def test_an_english_reply_may_use_the_plain_labels() -> None:
+    reply = "Great, your start date is noted. Where would you like to work?"
+    model = Scripted(text(reply))
+    context = reply_context(language=Language.ENGLISH)
+    assert await LlmReplyWriter(model.model).write(context) == reply
+    assert len(model.requests) == 1
 
 
 async def test_a_reply_outage_is_reported_as_agent_unavailable() -> None:
