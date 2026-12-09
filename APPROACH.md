@@ -440,6 +440,12 @@ api/
     - Taskiq: async-native, the right choice if we later need a general task queue, but needs a broker.
     - BullMQ: Node.js only.
   - DBOS is used only in inbound adapters and `platform/`. import-linter forbids it in the domain and application layers.
+  - **Where workflows run** (checked in DBOS 3.7's source and confirmed by experiment):
+    - **In the API process.** DBOS is a library, not a separate service. `DBOS.launch()` in the app's startup hook starts background threads: a scheduler thread, which writes each cron tick into the database as a queued workflow, and queue threads, which pick queued workflows up and run them. The database is the queue, so any process running DBOS can execute the work. With several processes, one holds a database lease and does the firing.
+    - **`def` workflows run on DBOS's thread pool** (`dbos-executor-N` threads).
+    - **`async def` workflows run as tasks on the API's own event loop**, because DBOS adopts the loop that was running when it launched.
+    - **So the nudge sweep is an `async def` workflow** with an `async` step. It awaits the database like any request on the same loop, and its session is scoped to its own task.
+    - Sharing the process is fine at this scale. See section 7 for when to move background work into its own worker.
 
 ## 4. Data model (screening fields)
 
