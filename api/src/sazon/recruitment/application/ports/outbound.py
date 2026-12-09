@@ -3,6 +3,13 @@
 from datetime import datetime
 from typing import Protocol
 
+from sazon.recruitment.application.queries.views import (
+    CandidateDetailView,
+    CandidateFilter,
+    CandidatePage,
+    PageRequest,
+    PipelineOverviewView,
+)
 from sazon.recruitment.domain.candidate import Candidate
 from sazon.shared_kernel.ids import CandidateId
 
@@ -28,4 +35,24 @@ class CandidateRepository(Protocol):
 class Clock(Protocol):
     def now(self) -> datetime:
         """Timezone-aware UTC."""
+        ...
+
+
+# ── Read models: the read side's ports, one per query service. Implemented straight over the
+# tables (adapters/outbound/read_model/), without loading aggregates.
+
+
+class CandidateListReadModel(Protocol):
+    async def page(self, filter: CandidateFilter, page: PageRequest) -> CandidatePage:
+        """Candidates matching ``filter``, sorted and paged. Erased candidates are left out."""
+        ...
+
+
+class CandidateDetailReadModel(Protocol):
+    async def find(self, candidate_id: CandidateId) -> CandidateDetailView | None: ...
+
+
+class PipelineOverviewReadModel(Protocol):
+    async def read(self) -> PipelineOverviewView:
+        """Counts and cities over candidates that haven't been erased."""
         ...
