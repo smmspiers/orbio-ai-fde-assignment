@@ -51,7 +51,7 @@ inbound message
      can't be written until steps 2–3 have decided what happened.
    │
    ▼
-persist message + state + events → reply
+persist message + state → reply
 ```
 
 ## 2b. LLM integration with PydanticAI
@@ -143,11 +143,11 @@ These numbers are estimates. The eval harness will log real token usage per conv
 2. **The domain is pure Python.** Frozen dataclasses and the standard library only. No Pydantic, PydanticAI, FastAPI or SQLAlchemy imports. All business rules live here: what disqualifies, which stage comes next, what counts as a valid answer.
 3. **The application layer** holds the use cases and defines the **ports** as `typing.Protocol`s:
    - *inbound (driving) ports*: the use-case interfaces
-   - *outbound (driven) ports*: repositories, unit of work, the LLM agent, the service-area directory, the knowledge base, the event bus and the clock
+   - *outbound (driven) ports*: repositories, unit of work, query services, the LLM agent, the service-area directory, the knowledge base, the candidate pipeline and the clock
 
    It orchestrates; it makes no business decisions itself.
-4. **Adapters** implement the ports. FastAPI, the scheduler and the voice webhook drive the application. SQLAlchemy, PydanticAI, the YAML files and the event bus are driven by it. Frameworks appear only here.
-5. **Bounded contexts don't import each other.** They communicate only through integration events in a shared `contracts` package.
+4. **Adapters** implement the ports. FastAPI, the scheduler and the voice webhook drive the application. SQLAlchemy, PydanticAI and the YAML files are driven by it. Frameworks appear only here.
+5. **Bounded contexts don't import each other's domain or application internals.** The only permitted crossing is one outbound adapter: Screening's `CandidatePipeline` adapter calls Recruitment's inbound port (section 3.2).
 6. **One composition root** (`bootstrap.py`) wires the adapters into the use cases with manual dependency injection: explicit, and no container magic.
 7. **The rules are checked in CI by `import-linter`.** There are layer contracts per context and independence contracts between contexts, so a forbidden import fails the build rather than relying on discipline.
 
@@ -157,16 +157,23 @@ These numbers are estimates. The eval harness will log real token usage per conv
 |---|---|---|
 | **Screening** | **Core**: this is the product | Running a screening conversation with an *Applicant*: consent, criteria, knockouts, outcome, nudges, the transcript. |
 | **Recruitment** | Supporting | The recruiter's view of a *Candidate* after screening: pipeline status (new → shortlisted → interview → hired/rejected), notes, decisions. |
-| **Analytics** | Supporting (read side only) | Projections built from events: completion rate, drop-off by stage, durations, outcomes by city. It has no aggregates; it is CQRS read models. |
 | Service areas, FAQ knowledge | Generic | Reference data, accessed through ports. They don't get their own context. |
+
+Analytics (completion rate, drop-off by stage, durations, outcomes by city) is **not** a bounded context. It has no behaviour and no invariants, only counting. It is a few query services over the Screening tables (section 3.6).
 
 The **same person is modelled differently in each context**, which is the point of having separate contexts:
 - In Screening they are an `Applicant` whose answers are still being collected and validated.
 - In Recruitment they are a `Candidate` with a pipeline status and recruiter notes.
 
-Recruitment only ever sees the published `ScreeningCompleted` integration event. It never sees Screening's internal model.
+**Context map (no events, no bus):**
+- Screening is upstream of Recruitment. When a screening ends with the outcome Qualified, Screening calls its own outbound port, `CandidatePipeline.submit(QualifiedApplicant)`.
+- The adapter behind that port is the translation layer (anti-corruption layer). It turns Screening's `QualifiedApplicant` DTO into Recruitment's `CreateCandidate` command and calls Recruitment's inbound port.
+- The call is synchronous and runs in the same transaction (section 3.5a), so a qualified applicant is never lost between the two contexts.
+- Neither domain knows about the other. Only that one adapter crosses the boundary, and `import-linter` enforces that.
 
-**Context map:** Screening publishes events (Screening is upstream, using a published language). Recruitment and Analytics consume them, each through its own translation layer (anti-corruption layer). For now an in-process event bus carries them. In production that becomes a transactional outbox feeding a queue, with no change to either domain.
+**Why no domain events or event bus yet.** There is exactly one consumer of "screening completed" (Recruitment). Analytics can be answered with SQL over state we already store. An event bus now would add publish-after-commit plumbing, handler wiring and asynchronous failure modes for no benefit.
+
+**When to add them:** when a second consumer appears, or when a side effect has to run asynchronously with retries (sending outbound WhatsApp messages, syncing with an ATS, notifying recruiters). At that point domain events and a transactional outbox go in together. Only the `CandidatePipeline` adapter changes (call directly → publish to the outbox); both domains stay as they are. That's a good answer to "how does this scale?".
 
 ### 3.3 Ubiquitous language (used in code, docs and the UI)
 
@@ -186,24 +193,31 @@ Recruitment only ever sees the published `ScreeningCompleted` integration event.
 
 ### 3.4 Tactical design: Screening context
 
-**Aggregates**
-- **`Screening`** (aggregate root). Holds the consent, the answers by criterion, the stage, the language, clarification counts, the outcome and the timestamps. It enforces these invariants:
-  - No answers can be recorded before consent is given.
-  - No changes are allowed once there is an outcome.
-  - A failed knockout criterion immediately sets the outcome to Disqualified and raises `ApplicantDisqualified`.
-  - The screening can only complete when every criterion is answered *and* the applicant has confirmed the recap.
-  - Corrections are allowed until confirmation; correcting a knockout answer to a failing value disqualifies.
-  - After N clarifications on the same criterion, the answer is accepted with low confidence or the screening is escalated.
-- **`Conversation`** (a separate aggregate, linked by `ScreeningId`). An append-only transcript of messages, which is also the LLM's conversation context. It's separate so the transcript, which keeps growing, doesn't bloat the Screening aggregate or its transactions.
+**Aggregate: `Screening`** (the only aggregate in this context). It holds:
+- the consent, the answers by criterion, the stage, the language and the clarification counts
+- the outcome (with the stage at which it happened, which gives us the drop-off stage)
+- the nudges sent and the timestamps
+- a `version` used for optimistic locking
+- **the transcript**: an append-only list of `Message` entities, which is also the LLM's conversation context
 
-**Value objects:** `FullName`, `LicenceStatus`, `Location(country, city, zone)`, `Availability` (a set), `SchedulePreference` (a set), `DeliveryExperience(years, platforms)`, `StartDate`, `Language`, `Consent`, `Answer[T](value, raw_quote, confidence)`, `Outcome`, `DisqualificationReason`.
+It enforces these invariants:
+- No answers can be recorded before consent is given.
+- No changes are allowed once there is an outcome.
+- A failed knockout criterion immediately sets the outcome to Disqualified.
+- The screening can only complete when every criterion is answered *and* the applicant has confirmed the recap.
+- Corrections are allowed until confirmation; correcting a knockout answer to a failing value disqualifies.
+- After N clarifications on the same criterion, the answer is accepted with low confidence or the screening is escalated.
+
+**Why the transcript is inside `Screening` rather than its own aggregate.** The answers and the messages change together on every turn, and a screening's lifecycle ends that conversation. Two things that are always changed together, under the same rules, are one aggregate. Size isn't a concern: a screening is about 30 short messages.
+
+**Value objects:** `FullName`, `LicenceStatus`, `Location(country, city, zone)`, `Availability` (a set), `SchedulePreference` (a set), `DeliveryExperience(years, platforms)`, `StartDate`, `Language`, `Consent`, `Answer[T](value, raw_quote, confidence)`, `Outcome`, `DisqualificationReason`. **Entity inside the aggregate:** `Message(role, text, language, sent_at)`.
 
 **Domain services and policies** (pure functions):
 - **`ScreeningFlow`** decides the next action from the aggregate's state: `Ask(criterion)`, `Clarify(criterion, reason)`, `ConfirmRecap`, `Close(outcome)` or `Escalate`. **This is the state machine from section 2.**
 - **`EligibilityPolicy`** holds the knockout rules.
 - **`ReengagementPolicy`** decides, given the time since the last message and the nudges already sent, whether to nudge, how many times, and when to mark the screening abandoned.
 
-**Domain events:** `ScreeningStarted`, `ConsentGiven`, `AnswerRecorded`, `AnswerRejected`, `ApplicantDisqualified`, `ScreeningCompleted`, `ScreeningAbandoned`, `EscalationRequested`, `ApplicantOptedOut`, `NudgeSent`. Aggregates collect them, and the unit of work publishes them **after commit**.
+**No domain events for now** (see 3.2). The aggregate stores what analytics needs as state: outcome, outcome stage, timestamps and nudges sent.
 
 **What the domain does *not* do:**
 - **Natural-language parsing.** The LLM adapter turns "en dos semanas" into a proposed ISO date with the raw quote attached. The domain only validates the result (not in the past, within the hiring horizon), using `Clock`.
@@ -213,13 +227,15 @@ Recruitment only ever sees the published `ScreeningCompleted` integration event.
 
 | Direction | Port | Implemented by |
 |---|---|---|
-| Inbound | `StartScreening`, `HandleApplicantMessage`, `SendDueNudges`, `GetScreening` (query), `EraseApplicantData` | FastAPI routes, scheduler job, voice webhook |
-| Outbound | `ScreeningRepository`, `ConversationRepository`, `UnitOfWork` | SQLAlchemy adapter (+ in-memory fakes for tests) |
+| Inbound | `StartScreening`, `HandleApplicantMessage`, `SendDueNudges`, `EraseApplicantData` | FastAPI routes, scheduler job, voice webhook |
+| Outbound | `ScreeningRepository`, `UnitOfWork` | SQLAlchemy adapter (+ in-memory fakes for tests) |
+| Outbound | `CandidatePipeline`: `submit(QualifiedApplicant)` | Translation adapter → Recruitment's `CreateCandidate` inbound port |
+| Outbound | Read models: `ScreeningStatsReadModel`, behind the `GetScreeningStats` query service (analytics) | SQL adapter in `read_model/` (section 3.6) |
 | Outbound | **`MessageExtractor`**: `extract(ExtractionContext) -> Extraction` | PydanticAI extraction agent (+ a scripted fake for tests) |
 | Outbound | **`ReplyWriter`**: `write(ReplyContext) -> str` | PydanticAI reply agent (+ a fake for tests) |
 | Outbound | `ScreeningSummariser`: `summarise(screening, transcript) -> Summary` | PydanticAI adapter |
 | Outbound | `ServiceAreaDirectory`, `KnowledgeBase` | YAML / FAQ-file adapters (later a vector store for RAG) |
-| Outbound | `EventPublisher`, `Clock`, `IdGenerator` | In-process bus, system clock, UUID generator |
+| Outbound | `Clock`, `IdGenerator` | System clock, UUID generator |
 
 **How the LLM fits in without breaking the hexagon:**
 - The two LLM adapters are ordinary outbound adapters: they take a read-only context and return data. They have no database access, no business rules and no way to change state.
@@ -231,23 +247,52 @@ Recruitment only ever sees the published `ScreeningCompleted` integration event.
 ```
 HTTP POST /screenings/{id}/messages          (inbound adapter: DTO → command)
   → HandleApplicantMessage.execute(cmd)      (application)
-      uow: load Screening + Conversation
-      conversation.append(inbound message)
-      extraction = extractor.extract(ExtractionContext.of(screening, conversation))   ← LLM call 1: read
-      apply: proposals → value objects → Screening aggregate methods (invariants, events)
-      reply = reply_writer.write(ReplyContext.of(screening, effects, ScreeningFlow.next_action(screening)))
-                                                                                  ← LLM call 2: write
-      conversation.append(reply)
-      uow.commit() → publish events
-  → ScreeningCompleted → Recruitment ACL → CreateCandidate;  Analytics projector updates
+      repository: load Screening; screening.receive(message); save     ← candidate's words are never lost
+      extraction = extractor.extract(ExtractionContext.of(screening))      ← LLM call 1: read
+      effects = apply(extraction): proposals → value objects → Screening aggregate methods
+                (invariants; the code decides, in memory)
+      reply = reply_writer.write(ReplyContext.of(screening, effects))       ← LLM call 2: write
+                (NO transaction open during either LLM call)
+      screening.reply(reply)
+      if outcome is Qualified:
+          [UoW] save Screening (version check);
+                candidate_pipeline.submit(...)  → Recruitment CreateCandidate
+                commit
+      else: repository: save Screening (version check)
   ← ReplyDTO                                  (inbound adapter: result → JSON)
 ```
 
-### 3.6 Recruitment and Analytics (kept deliberately thin)
+### 3.5a Unit of work: where it's needed and why
 
-- **Recruitment.** A `Candidate` aggregate with these invariants: valid pipeline transitions only, and a rejection needs a reason. Commands: `ShortlistCandidate`, `RejectCandidate`, `AddRecruiterNote`, `ScheduleInterview` (bonus). An event handler, `OnScreeningCompleted`, creates the Candidate through the translation layer.
-- **Reads use CQRS.** The dashboard's list, filter and detail views go through **query ports** that return read DTOs straight from SQL, not through aggregates. Aggregates exist to protect invariants on writes, and loading them just to render a table is wasted work.
-- **Analytics.** Only projections and query ports, nothing else.
+A unit of work is needed only when **one use case changes more than one aggregate, and the changes must all succeed or all fail**. Everything else changes a single aggregate, and its repository commits each call itself: one aggregate, one transaction. The version check on save gives optimistic locking either way, so it needs no unit of work.
+
+Each repository starts and ends its own transaction. Inside an open unit of work it joins that one instead. Sessions come from SQLAlchemy's `async_scoped_session`, scoped to the running asyncio task. A request is one task, so it has one session, and concurrent requests never share one. `platform/db.py`'s `transaction()` takes the task's session: if the unit of work has marked it as open, the call joins it; otherwise the call commits when it returns and the session is released. Only two writes span aggregates, and both cross from the Screening to the Candidate. For those, Screening's `UnitOfWork` opens a transaction. The screening repository and Recruitment's own `CreateCandidate` or `EraseCandidate`, reached through `CandidatePipeline`, all join it. Then one `commit()` writes both, or leaving without it discards both. Neither the use cases nor Recruitment know about sessions, and Recruitment has no unit of work of its own, since every recruiter action changes one candidate.
+
+The alternative is eventual consistency: save the Screening, then create the Candidate afterwards (an outbox, a DBOS workflow, or a sweep for qualified screenings without a candidate). That is the stricter DDD rule (one aggregate per transaction), but it adds a gap to cover and more moving parts for a handover that can't be refused. It isn't a saga either, since there is nothing to compensate. The atomic handover is the simpler choice at this size; if the contexts ever split into separate services, it becomes an event.
+
+| Flow | What must be atomic | What goes wrong without it |
+|---|---|---|
+| **HandleApplicantMessage**, when the outcome is Qualified | Saving the Screening **and** creating the Candidate | A qualified applicant is saved but never reaches the recruiter queue. Losing candidates is exactly the client's problem. |
+| **EraseApplicantData** (GDPR) | Anonymising the Screening **and** the Candidate | A half-erased person is a compliance failure. |
+| **SendDueNudges** | **One transaction per screening** (record the nudge + append the message, through the repository), not one for the whole batch | One failure would roll back every nudge, or a nudge would be recorded but never sent. |
+| Normal turns, StartScreening, recruiter actions | One aggregate | Nothing to coordinate: the repository's own transaction is enough, so these use cases don't get a unit of work. |
+
+**Two rules for `HandleApplicantMessage`:**
+1. **No transaction stays open across the LLM calls.** The inbound message is saved first. Extract, apply and reply then run against the aggregate in memory, and the result is saved last (with the candidate, in the unit of work, if the turn qualified the applicant). A slow or failed LLM call can't hold locks, and the candidate's message is already safe.
+2. **Optimistic locking** through `Screening.version`. If two messages arrive close together ("hola" … "soy Ana"), the second save sees that the version has moved on and fails. The turn is then retried against the fresh state, so neither message overwrites the other. In production with WhatsApp, also process messages one at a time per screening (a queue partitioned by screening ID).
+
+### 3.6 Recruitment, and reads through query services
+
+- **Recruitment.** A `Candidate` aggregate with these invariants: valid pipeline transitions only, and a rejection needs a reason. Commands: `CreateCandidate` (called by Screening's `CandidatePipeline` adapter), `ShortlistCandidate`, `RejectCandidate`, `AddRecruiterNote`, `ScheduleInterview` (bonus).
+- **Reads go through query services, not repositories.** This is the lightweight form of command/query separation: the same database and the same tables, with no projections, no separate read tables and no eventual consistency. The queries involved:
+
+| Query | Why a repository is the wrong tool |
+|---|---|
+| Recruiter candidate list (filter by status, city, outcome, date; sort; paginate) | Repositories do `get(id)` and `save()`. Filters and paging belong to the UI and would leak into the domain's interface, or force us to load every aggregate and filter in Python. |
+| Candidate detail (summary, answers with raw quotes, transcript, notes) | Spans both contexts. A query is allowed to join tables across contexts; writes never are. |
+| Analytics: completion rate, drop-off by stage, average duration, outcomes by city | These are `GROUP BY` counts. No aggregate represents a drop-off rate. |
+
+  Each query is an application **query service**, called through an inbound port exactly like a use case: `ListCandidates`, `GetCandidateDetail` and `GetPipelineOverview` in Recruitment, `GetScreeningStats` in Screening. A query service reads through an outbound **read-model** port that returns read DTOs, never aggregates. SQL adapters in `adapters/outbound/read_model/` implement those ports, one module per read model, apart from `persistence/` (the write side). Commands go through aggregates, which exist to protect invariants; reads don't need that protection.
 
 ### 3.7 Package layout
 
@@ -255,17 +300,16 @@ HTTP POST /screenings/{id}/messages          (inbound adapter: DTO → command)
 backend/
   pyproject.toml                 # incl. [tool.importlinter] contracts
   src/sazon/
-    shared_kernel/               # EntityId, AggregateRoot, DomainEvent, Language, Clock protocol
-    contracts/                   # integration events (published language between contexts)
+    shared_kernel/               # EntityId, Language, Clock protocol
     screening/
       domain/
-        model/                   # screening.py, conversation.py, value_objects.py, criteria.py
+        model/                   # screening.py (aggregate + Message), value_objects.py, criteria.py
         policies/                # flow.py, eligibility.py, reengagement.py
-        events.py  errors.py
+        errors.py
       application/
-        ports/                   # inbound.py, outbound.py (Protocols)
+        ports/                   # inbound.py, outbound.py, queries.py (Protocols)
         use_cases/               # start_screening.py, handle_applicant_message.py, send_due_nudges.py, ...
-        dto.py                   # commands, ExtractionContext, Extraction, ReplyContext, read DTOs
+        dto.py                   # commands, ExtractionContext, Extraction, ReplyContext, QualifiedApplicant, read DTOs
       adapters/
         inbound/
           http/                  # FastAPI routers + Pydantic request/response schemas
@@ -273,12 +317,12 @@ backend/
           scheduler/             # APScheduler job → SendDueNudges
           voice/                 # bonus
         outbound/
-          persistence/           # SQLAlchemy tables, mappers, repositories, UoW
+          persistence/           # SQLAlchemy tables, mappers, repository, UoW, SQL query services
           llm/                   # PydanticAI extraction + reply agents, prompts (ES/EN), model config, summariser
           service_areas/         # YAML directory (+ aliases, fuzzy matching)
           knowledge/             # FAQ knowledge base
+          recruitment/           # CandidatePipeline adapter: the one cross-context translation layer
     recruitment/  (domain / application / adapters, same shape)
-    analytics/    (application / adapters: projections + queries)
     bootstrap.py                 # composition root: wires adapters → use cases
     main.py                      # FastAPI app factory (mounts each context's routers)
   config/
@@ -297,10 +341,10 @@ web/                             # React + TS (Vite) — outside the hexagon; ta
 ### 3.8 Trade-offs (to raise in the presentation)
 
 - **More code.** There are mapping layers between domain ↔ ORM and domain ↔ API DTOs, and duplicated shapes. Mitigations:
-  - only two real contexts, plus a read-only analytics side
+  - only two contexts, one aggregate each
   - manual dependency injection
-  - an in-process event bus
-  - a CQRS read side, so queries skip the mapping
+  - no domain events or event bus until a second consumer needs them
+  - query services for reads, so the dashboard skips the domain mapping entirely
 - **Pydantic is kept out of the domain.** The domain is fully independent of frameworks, at the cost of writing validation twice: once at the edge (shape) and once in the domain (business rules). That's deliberate: shape checks vs. invariants.
 - **What we get back:**
   - Swapping the LLM, the channel (web / WhatsApp / voice) or the database is an adapter change.
@@ -315,7 +359,7 @@ web/                             # React + TS (Vite) — outside the hexagon; ta
   - `/recruiter`: the dashboard. Candidate table with filters, a detail view (summary, extracted fields, transcript), actions (advance, reject, notes) and an analytics page.
   - TanStack Query for data fetching, and Tailwind + shadcn/ui so it looks finished without spending long on design.
   - **TypeScript types are generated from FastAPI's OpenAPI schema** (`openapi-typescript`). The HTTP adapter's Pydantic schemas are then the single source of truth for the API contract, and the frontend can't drift from the backend.
-- **Storage: SQLAlchemy 2.0 + Alembic** in the persistence adapter, on SQLite now and Postgres later. The ORM tables and the domain objects are kept separate, joined by explicit mappers. There's a table per aggregate, an `events` table (which feeds analytics and becomes the outbox later), and read-model tables or views for the dashboard. The extracted answers are also stored as JSON.
+- **Storage: SQLAlchemy 2.0 + Alembic** in the persistence adapter, on SQLite now and Postgres later. The ORM tables and the domain objects are kept separate, joined by explicit mappers. There are tables for the screening, its messages, the answers (also stored as JSON) and the candidate. A `version` column supports optimistic locking. The query services read these same tables; there are no extra read tables.
 - **LLM layer: PydanticAI**, used only inside the `llm` outbound adapter. See section 2b.
 - **Architecture checks: `import-linter`** in CI. Also `mypy --strict`, `ruff` and `pytest`.
 - **Scheduler: APScheduler** (or a simple polling loop) for re-engagement.
@@ -373,11 +417,11 @@ Stateless API workers behind a queue, Postgres, WhatsApp Business API webhooks, 
 ## 8. Build order
 
 1. Phase 1 doc (1–2 pages) — from section 5.
-2. Skeleton + `import-linter` contracts, then the Screening domain (aggregates, value objects, `ScreeningFlow`, policies, events) with unit tests. No frameworks yet.
+2. Skeleton + `import-linter` contracts, then the Screening domain (the aggregate, value objects, `ScreeningFlow`, policies) with unit tests. No frameworks yet.
 3. Application layer: ports, use cases (including the apply step), tested with in-memory adapters and fakes of the LLM ports.
 4. LLM adapters (PydanticAI extraction and reply agents, instructions, output validators).
 5. Eval harness + first model comparison, then lock in the LLM choice.
-6. Persistence adapter (SQLAlchemy + Alembic) + summariser + Recruitment context + analytics projections.
+6. Persistence adapter (SQLAlchemy + Alembic) + summariser + Recruitment context + `CandidatePipeline` adapter + query services (dashboard and analytics).
 7. HTTP inbound adapter (FastAPI) → React candidate chat + recruiter dashboard.
 8. Bonus features: language → re-engagement (scheduler adapter) → voice (another inbound adapter).
 9. README, sample conversations (exported from evals), demo video.
