@@ -1,0 +1,25 @@
+# Fixed wording, sent as-is (not generated). The greeting carries the AI disclosure and the
+# consent request; on WhatsApp, nudges outside the 24 h window must be pre-approved templates.
+# `{privacy_url}` is filled in from settings.
+
+greeting:
+  es: >-
+    ¡Hola! Soy Sofía, la asistente automática de reclutamiento de Grupo Sazón 👋 Te haré unas
+    preguntas rápidas (unos 3 min) para el puesto de repartidor. Antes, ¿aceptas que guardemos
+    tus respuestas para tu candidatura? Más info: {privacy_url}
+  en: >-
+    Hi! I'm Sofía, Grupo Sazón's automated recruiting assistant 👋 I'll ask you a few quick
+    questions (about 3 min) for the delivery driver role. First, do you agree to us keeping
+    your answers for your application? More info: {privacy_url}
+
+nudges:
+  1:
+    es: ¿Sigues ahí? Cuando quieras, seguimos donde lo dejamos 🙂
+    en: Still there? Whenever you're ready, we'll pick up where we left off 🙂
+  2:
+    es: Te guardamos el sitio. Responde a este mensaje y terminamos tu solicitud en un par de minutos.
+    en: We've kept your place. Reply to this message and we'll finish your application in a couple of minutes.
+
+agent_unavailable:
+  es: Perdona, he tenido un problema técnico. ¿Me lo puedes enviar otra vez?
+  en: Sorry, I had a technical problem. Could you send that again?

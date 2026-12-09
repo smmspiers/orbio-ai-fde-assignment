@@ -1,6 +1,7 @@
 """Application settings, read from environment variables (prefix ``SAZON_``) or a ``.env`` file."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -23,6 +24,11 @@ class Settings(BaseSettings):
     llm_fallback_model: str | None = None
     llm_timeout_seconds: float = 20.0
     cors_origins: list[str] = ["http://localhost:5173"]
+    # Reference data: service areas, FAQ and message templates (api/data/).
+    data_dir: Path = Path(__file__).resolve().parents[3] / "data"
+    # Linked from the greeting, next to the consent request. Placeholder until the client's
+    # privacy notice exists.
+    privacy_url: str = "https://gruposazon.example/privacidad"
 
 
 @lru_cache

@@ -1,0 +1,42 @@
+# SAMPLE FAQ: placeholders until Grupo Sazón approves the real wording. The agent answers only
+# from these texts and otherwise says it will pass the question to the recruiter, so an answer
+# here is a promise to applicants. Don't add pay rates or conditions that haven't been approved.
+#
+# `keywords` are matched against the applicant's question, ignoring case and accents, with
+# fuzzy matching for typos. Answers are in Spanish; the agent words them in the applicant's
+# language.
+
+entries:
+  - topic: pay
+    keywords: [pago, pagan, pagáis, sueldo, salario, cobrar, cobra, cobro, cobráis, gana, ganar,
+               dinero, por hora, propinas,
+               pay, salary, wage, money, tips, how much]
+    answer: >-
+      El pago depende de la ciudad y de las horas. El reclutador te dará los detalles
+      exactos en la entrevista.
+  - topic: vehicle
+    keywords: [moto, coche, carro, bici, bicicleta, vehículo, scooter, vehicle, car, bike,
+               motorbike]
+    answer: >-
+      Los detalles del vehículo los confirma el reclutador; por ahora solo necesitamos saber
+      si tienes carnet de conducir.
+  - topic: hours
+    keywords: [horas, horario, turnos, jornada, cuántas horas, hours, shifts, schedule]
+    answer: >-
+      Hay turnos de mañana, tarde y noche, a tiempo completo, parcial o fines de semana.
+      Lo ajustas con el reclutador.
+  - topic: contract
+    keywords: [contrato, autónomo, alta, seguridad social, nómina, contract, employee,
+               freelance]
+    answer: >-
+      El tipo de contrato lo explica el reclutador en la entrevista.
+  - topic: next_steps
+    keywords: [cuándo me llaman, siguiente paso, entrevista, respuesta, next step, interview,
+               hear back, when will]
+    answer: >-
+      Si completas estas preguntas, un reclutador de tu zona se pondrá en contacto contigo.
+  - topic: privacy
+    keywords: [datos, privacidad, borrar, eliminar, gdpr, rgpd, data, privacy, delete]
+    answer: >-
+      Usamos tus respuestas solo para tu candidatura. Puedes pedir que las borremos en
+      cualquier momento.

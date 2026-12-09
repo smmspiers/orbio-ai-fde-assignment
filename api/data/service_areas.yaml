@@ -1,0 +1,56 @@
+# SAMPLE DATA: the brief says "45 locations in Spain and Mexico" but doesn't list them.
+# Replace with Grupo Sazón's real cities and zones before go-live.
+#
+# Each served city has a time zone (for quiet hours), aliases, and zones (neighbourhoods
+# applicants may name instead of the city). Names are matched ignoring case and accents,
+# with fuzzy matching for typos. `not_served` lists well-known places we recognise but
+# don't deliver in, so those applicants are told so instead of being asked again.
+
+default_timezone: Europe/Madrid
+
+countries:
+  ES:
+    timezone: Europe/Madrid
+    cities:
+      Madrid:
+        aliases: [Madrid capital, MAD]
+        zones: [Centro, Chamberí, Salamanca, Retiro, Arganzuela, Tetuán, Chamartín, Vallecas,
+                Carabanchel, Usera, Latina, Moncloa, Hortaleza, Ciudad Lineal]
+      Barcelona:
+        aliases: [BCN, Barna]
+        zones: [Eixample, Gràcia, Sants, Sant Martí, Les Corts, Sarrià, Horta, Nou Barris,
+                Ciutat Vella, Poblenou]
+      Valencia:
+        aliases: [València]
+        zones: [Ruzafa, Benimaclet, Campanar, El Cabanyal, Ciutat Vella de València]
+      Sevilla:
+        aliases: [Seville]
+        zones: [Triana, Nervión, Macarena, Los Remedios]
+      Málaga:
+        aliases: [Malaga]
+        zones: [Teatinos, El Palo, Huelin]
+    not_served: [Bilbao, Zaragoza, Murcia, Palma, Granada, Alicante, Córdoba, Valladolid,
+                 Vigo, Gijón]
+  MX:
+    timezone: America/Mexico_City
+    cities:
+      Ciudad de México:
+        aliases: [CDMX, DF, México DF, Mexico City, Ciudad de Mexico]
+        zones: [Roma, Condesa, Polanco, Coyoacán, Narvarte, Del Valle, Santa Fe, Tlalpan,
+                Iztapalapa, Azcapotzalco, Juárez, Escandón]
+      Guadalajara:
+        aliases: [GDL, Zapopan]
+        zones: [Providencia, Chapalita, Americana, Tlaquepaque]
+      Monterrey:
+        timezone: America/Monterrey
+        aliases: [MTY]
+        zones: [San Pedro Garza García, Cumbres, San Nicolás]
+      Puebla:
+        aliases: [Puebla de Zaragoza]
+        zones: [Angelópolis, La Paz]
+    not_served: [Cancún, Tijuana, Mérida, León, Querétaro, Toluca, Oaxaca, Veracruz,
+                 Acapulco, Chihuahua]
+
+# Recognised but outside both countries: told plainly we don't deliver there yet.
+elsewhere_not_served: [Lisboa, Lisbon, Porto, Buenos Aires, Bogotá, Lima, Santiago de Chile,
+                       Miami, Londres, London, París, Paris]
