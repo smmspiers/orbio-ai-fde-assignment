@@ -31,6 +31,98 @@ export interface ApplicantMessageBody {
   text: string;
 }
 
+/**
+ * Criterion → the applicant's own words.
+ */
+export type CandidateDetailRawQuotes = {[key: string]: string};
+
+export type PipelineStatus = typeof PipelineStatus[keyof typeof PipelineStatus];
+
+
+export const PipelineStatus = {
+  new: 'new',
+  shortlisted: 'shortlisted',
+  interview: 'interview',
+  hired: 'hired',
+  rejected: 'rejected',
+} as const;
+
+export interface CandidateSummary {
+  candidateId: string;
+  fullName: string;
+  status: PipelineStatus;
+  qualifiedAt: string;
+  city: string;
+  zone: string | null;
+  availability: string[];
+  shifts: string[];
+  yearsExperience: number;
+  platforms: string[];
+  startDate: string;
+  /** Criteria the agent was unsure about. */
+  needsReview: string[];
+  interviewAt: string | null;
+}
+
+export type Language = typeof Language[keyof typeof Language];
+
+
+export const Language = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface StatusChange {
+  status: PipelineStatus;
+  changedAt: string;
+  /** None for the screening agent. */
+  by: string | null;
+  reason: string | null;
+}
+
+export interface Note {
+  author: string;
+  text: string;
+  writtenAt: string;
+}
+
+export interface TranscriptMessage {
+  fromApplicant: boolean;
+  text: string;
+  sentAt: string;
+  language: Language;
+}
+
+export interface CandidateDetail {
+  candidate: CandidateSummary;
+  language: Language;
+  country: string | null;
+  summary: string | null;
+  /** Criterion → the applicant's own words. */
+  rawQuotes: CandidateDetailRawQuotes;
+  history: StatusChange[];
+  notes: Note[];
+  transcript: TranscriptMessage[];
+  erased: boolean;
+}
+
+export interface CandidateList {
+  items: CandidateSummary[];
+  /** Candidates matching the filter, across all pages. */
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export type CandidateSort = typeof CandidateSort[keyof typeof CandidateSort];
+
+
+export const CandidateSort = {
+  newest: 'newest',
+  start_date: 'start_date',
+  experience: 'experience',
+} as const;
+
 export type ValidationErrorCtx = { [key: string]: unknown };
 
 export interface ValidationError {
@@ -49,13 +141,13 @@ export interface Health {
   status: string;
 }
 
-export type Language = typeof Language[keyof typeof Language];
-
-
-export const Language = {
-  es: 'es',
-  en: 'en',
-} as const;
+export interface NoteBody {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  text: string;
+}
 
 export type OutcomeKind = typeof OutcomeKind[keyof typeof OutcomeKind];
 
@@ -67,6 +159,23 @@ export const OutcomeKind = {
   escalated: 'escalated',
   opted_out: 'opted_out',
 } as const;
+
+export interface PipelineOverview {
+  statusCounts: Partial<Record<PipelineStatus, number>>;
+  cities: string[];
+}
+
+export interface RejectBody {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  reason: string;
+}
+
+export interface ScheduleInterviewBody {
+  at: string;
+}
 
 /**
  * Where a screening is. Recorded with the outcome, which gives drop-off analytics.
@@ -100,6 +209,27 @@ export interface ScreeningTurn {
 export interface StartScreeningBody {
   language?: Language;
 }
+
+export type ListCandidatesParams = {
+  /** Any of these; empty: all. */
+  status?: PipelineStatus[];
+  city?: string | null;
+  qualifiedFrom?: string | null;
+  /** Inclusive. */
+  qualifiedTo?: string | null;
+  /** Part of the name. */
+  search?: string | null;
+  /** Only low-confidence answers. */
+  needsReview?: boolean;
+  sort?: CandidateSort;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /** @minimum 0 */
+  offset?: number;
+};
 
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
@@ -582,4 +712,988 @@ export const useEraseApplicantData = <TError = void | HTTPValidationError,
         TContext
       > => {
       return useMutation(getEraseApplicantDataMutationOptions(options), queryClient);
+    }
+
+export type listCandidatesResponse200 = {
+  data: CandidateList
+  status: 200
+}
+
+export type listCandidatesResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type listCandidatesResponseSuccess = (listCandidatesResponse200) & {
+  headers: Headers;
+};
+export type listCandidatesResponseError = (listCandidatesResponse422) & {
+  headers: Headers;
+};
+
+export type listCandidatesResponse = (listCandidatesResponseSuccess | listCandidatesResponseError)
+
+export const getListCandidatesUrl = (params?: ListCandidatesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["status"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/recruiter/candidates?${stringifiedParams}` : `/api/recruiter/candidates`
+}
+
+/**
+ * The queue of qualified candidates, newest first by default.
+ * @summary List Candidates
+ */
+export const listCandidates = async (params?: ListCandidatesParams, options?: RequestInit): Promise<listCandidatesResponse> => {
+
+  const res = await fetch(getListCandidatesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listCandidatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listCandidatesResponse
+}
+
+
+
+
+
+export const getListCandidatesQueryKey = (params?: ListCandidatesParams,) => {
+    return [
+    `/api/recruiter/candidates`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListCandidatesQueryOptions = <TData = Awaited<ReturnType<typeof listCandidates>>, TError = HTTPValidationError>(params?: ListCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCandidates>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCandidatesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCandidates>>> = ({ signal }) => listCandidates(params, { ...(signal ? { signal } : {}), ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCandidates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListCandidatesQueryResult = NonNullable<Awaited<ReturnType<typeof listCandidates>>>
+export type ListCandidatesQueryError = HTTPValidationError
+
+
+/**
+ * The queue of qualified candidates, newest first by default.
+ * @summary List Candidates
+ */
+export function useListCandidates<TData = Awaited<ReturnType<typeof listCandidates>>, TError = HTTPValidationError>(
+ params: undefined |  ListCandidatesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCandidates>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCandidates>>,
+          TError,
+          Awaited<ReturnType<typeof listCandidates>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The queue of qualified candidates, newest first by default.
+ * @summary List Candidates
+ */
+export function useListCandidates<TData = Awaited<ReturnType<typeof listCandidates>>, TError = HTTPValidationError>(
+ params?: ListCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCandidates>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCandidates>>,
+          TError,
+          Awaited<ReturnType<typeof listCandidates>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The queue of qualified candidates, newest first by default.
+ * @summary List Candidates
+ */
+export function useListCandidates<TData = Awaited<ReturnType<typeof listCandidates>>, TError = HTTPValidationError>(
+ params?: ListCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCandidates>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The queue of qualified candidates, newest first by default.
+ * @summary List Candidates
+ */
+export function useListCandidates<TData = Awaited<ReturnType<typeof listCandidates>>, TError = HTTPValidationError>(
+ params?: ListCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCandidates>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListCandidatesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getCandidateResponse200 = {
+  data: CandidateDetail
+  status: 200
+}
+
+export type getCandidateResponse404 = {
+  data: void
+  status: 404
+}
+
+export type getCandidateResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type getCandidateResponseSuccess = (getCandidateResponse200) & {
+  headers: Headers;
+};
+export type getCandidateResponseError = (getCandidateResponse404 | getCandidateResponse422) & {
+  headers: Headers;
+};
+
+export type getCandidateResponse = (getCandidateResponseSuccess | getCandidateResponseError)
+
+export const getGetCandidateUrl = (candidateId: string,) => {
+
+
+
+
+  return `/api/recruiter/candidates/${candidateId}`
+}
+
+/**
+ * A candidate's answers, history, notes and screening transcript.
+ * @summary Get Candidate
+ */
+export const getCandidate = async (candidateId: string, options?: RequestInit): Promise<getCandidateResponse> => {
+
+  const res = await fetch(getGetCandidateUrl(candidateId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getCandidateResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getCandidateResponse
+}
+
+
+
+
+
+export const getGetCandidateQueryKey = (candidateId: string,) => {
+    return [
+    `/api/recruiter/candidates/${candidateId}`
+    ] as const;
+    }
+
+
+export const getGetCandidateQueryOptions = <TData = Awaited<ReturnType<typeof getCandidate>>, TError = void | HTTPValidationError>(candidateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCandidate>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCandidateQueryKey(candidateId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCandidate>>> = ({ signal }) => getCandidate(candidateId, { ...(signal ? { signal } : {}), ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: candidateId !== null && candidateId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCandidate>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCandidateQueryResult = NonNullable<Awaited<ReturnType<typeof getCandidate>>>
+export type GetCandidateQueryError = void | HTTPValidationError
+
+
+/**
+ * A candidate's answers, history, notes and screening transcript.
+ * @summary Get Candidate
+ */
+export function useGetCandidate<TData = Awaited<ReturnType<typeof getCandidate>>, TError = void | HTTPValidationError>(
+ candidateId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCandidate>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCandidate>>,
+          TError,
+          Awaited<ReturnType<typeof getCandidate>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A candidate's answers, history, notes and screening transcript.
+ * @summary Get Candidate
+ */
+export function useGetCandidate<TData = Awaited<ReturnType<typeof getCandidate>>, TError = void | HTTPValidationError>(
+ candidateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCandidate>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCandidate>>,
+          TError,
+          Awaited<ReturnType<typeof getCandidate>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A candidate's answers, history, notes and screening transcript.
+ * @summary Get Candidate
+ */
+export function useGetCandidate<TData = Awaited<ReturnType<typeof getCandidate>>, TError = void | HTTPValidationError>(
+ candidateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCandidate>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A candidate's answers, history, notes and screening transcript.
+ * @summary Get Candidate
+ */
+export function useGetCandidate<TData = Awaited<ReturnType<typeof getCandidate>>, TError = void | HTTPValidationError>(
+ candidateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCandidate>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCandidateQueryOptions(candidateId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getPipelineOverviewResponse200 = {
+  data: PipelineOverview
+  status: 200
+}
+
+export type getPipelineOverviewResponseSuccess = (getPipelineOverviewResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getPipelineOverviewResponse = (getPipelineOverviewResponseSuccess)
+
+export const getGetPipelineOverviewUrl = () => {
+
+
+
+
+  return `/api/recruiter/overview`
+}
+
+/**
+ * Counts per status for the dashboard's tabs, and cities for its filter.
+ * @summary Get Overview
+ */
+export const getPipelineOverview = async ( options?: RequestInit): Promise<getPipelineOverviewResponse> => {
+
+  const res = await fetch(getGetPipelineOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getPipelineOverviewResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getPipelineOverviewResponse
+}
+
+
+
+
+
+export const getGetPipelineOverviewQueryKey = () => {
+    return [
+    `/api/recruiter/overview`
+    ] as const;
+    }
+
+
+export const getGetPipelineOverviewQueryOptions = <TData = Awaited<ReturnType<typeof getPipelineOverview>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPipelineOverview>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPipelineOverviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPipelineOverview>>> = ({ signal }) => getPipelineOverview({ ...(signal ? { signal } : {}), ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPipelineOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPipelineOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getPipelineOverview>>>
+export type GetPipelineOverviewQueryError = unknown
+
+
+/**
+ * Counts per status for the dashboard's tabs, and cities for its filter.
+ * @summary Get Overview
+ */
+export function useGetPipelineOverview<TData = Awaited<ReturnType<typeof getPipelineOverview>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPipelineOverview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPipelineOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getPipelineOverview>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts per status for the dashboard's tabs, and cities for its filter.
+ * @summary Get Overview
+ */
+export function useGetPipelineOverview<TData = Awaited<ReturnType<typeof getPipelineOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPipelineOverview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPipelineOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getPipelineOverview>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts per status for the dashboard's tabs, and cities for its filter.
+ * @summary Get Overview
+ */
+export function useGetPipelineOverview<TData = Awaited<ReturnType<typeof getPipelineOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPipelineOverview>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts per status for the dashboard's tabs, and cities for its filter.
+ * @summary Get Overview
+ */
+export function useGetPipelineOverview<TData = Awaited<ReturnType<typeof getPipelineOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPipelineOverview>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPipelineOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type shortlistCandidateResponse204 = {
+  data: void
+  status: 204
+}
+
+export type shortlistCandidateResponse404 = {
+  data: void
+  status: 404
+}
+
+export type shortlistCandidateResponse409 = {
+  data: void
+  status: 409
+}
+
+export type shortlistCandidateResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type shortlistCandidateResponseSuccess = (shortlistCandidateResponse204) & {
+  headers: Headers;
+};
+export type shortlistCandidateResponseError = (shortlistCandidateResponse404 | shortlistCandidateResponse409 | shortlistCandidateResponse422) & {
+  headers: Headers;
+};
+
+export type shortlistCandidateResponse = (shortlistCandidateResponseSuccess | shortlistCandidateResponseError)
+
+export const getShortlistCandidateUrl = (candidateId: string,) => {
+
+
+
+
+  return `/api/recruiter/candidates/${candidateId}/shortlist`
+}
+
+/**
+ * @summary Shortlist
+ */
+export const shortlistCandidate = async (candidateId: string, options?: RequestInit): Promise<shortlistCandidateResponse> => {
+
+  const res = await fetch(getShortlistCandidateUrl(candidateId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: shortlistCandidateResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as shortlistCandidateResponse
+}
+
+
+
+
+
+export const getShortlistCandidateMutationKey = () => ['shortlistCandidate'] as const;
+
+export const getShortlistCandidateMutationOptions = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shortlistCandidate>>, TError,ShortlistCandidateMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof shortlistCandidate>>, TError,ShortlistCandidateMutationVariables, TContext> => {
+
+const mutationKey = getShortlistCandidateMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof shortlistCandidate>>, ShortlistCandidateMutationVariables> = (props) => {
+          const {candidateId} = props ?? {};
+
+          return  shortlistCandidate(candidateId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ShortlistCandidateMutationResult = NonNullable<Awaited<ReturnType<typeof shortlistCandidate>>>
+
+    export type ShortlistCandidateMutationError = void | HTTPValidationError
+    export type ShortlistCandidateMutationVariables = {candidateId: string}
+
+    /** @summary Shortlist */
+export const useShortlistCandidate = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shortlistCandidate>>, TError,ShortlistCandidateMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof shortlistCandidate>>,
+        TError,
+        ShortlistCandidateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getShortlistCandidateMutationOptions(options), queryClient);
+    }
+
+export type scheduleInterviewResponse204 = {
+  data: void
+  status: 204
+}
+
+export type scheduleInterviewResponse404 = {
+  data: void
+  status: 404
+}
+
+export type scheduleInterviewResponse409 = {
+  data: void
+  status: 409
+}
+
+export type scheduleInterviewResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type scheduleInterviewResponseSuccess = (scheduleInterviewResponse204) & {
+  headers: Headers;
+};
+export type scheduleInterviewResponseError = (scheduleInterviewResponse404 | scheduleInterviewResponse409 | scheduleInterviewResponse422) & {
+  headers: Headers;
+};
+
+export type scheduleInterviewResponse = (scheduleInterviewResponseSuccess | scheduleInterviewResponseError)
+
+export const getScheduleInterviewUrl = (candidateId: string,) => {
+
+
+
+
+  return `/api/recruiter/candidates/${candidateId}/interview`
+}
+
+/**
+ * Moves a shortlisted candidate to interview, or reschedules their interview.
+ * @summary Schedule Interview
+ */
+export const scheduleInterview = async (candidateId: string,
+    scheduleInterviewBody: ScheduleInterviewBody, options?: RequestInit): Promise<scheduleInterviewResponse> => {
+
+  const res = await fetch(getScheduleInterviewUrl(candidateId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(scheduleInterviewBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: scheduleInterviewResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as scheduleInterviewResponse
+}
+
+
+
+
+
+export const getScheduleInterviewMutationKey = () => ['scheduleInterview'] as const;
+
+export const getScheduleInterviewMutationOptions = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof scheduleInterview>>, TError,ScheduleInterviewMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof scheduleInterview>>, TError,ScheduleInterviewMutationVariables, TContext> => {
+
+const mutationKey = getScheduleInterviewMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof scheduleInterview>>, ScheduleInterviewMutationVariables> = (props) => {
+          const {candidateId,data} = props ?? {};
+
+          return  scheduleInterview(candidateId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ScheduleInterviewMutationResult = NonNullable<Awaited<ReturnType<typeof scheduleInterview>>>
+    export type ScheduleInterviewMutationBody = ScheduleInterviewBody
+    export type ScheduleInterviewMutationError = void | HTTPValidationError
+    export type ScheduleInterviewMutationVariables = {candidateId: string;data: ScheduleInterviewBody}
+
+    /**
+ * Moves a shortlisted candidate to interview, or reschedules their interview.
+ * @summary Schedule Interview
+ */
+export const useScheduleInterview = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof scheduleInterview>>, TError,ScheduleInterviewMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof scheduleInterview>>,
+        TError,
+        ScheduleInterviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getScheduleInterviewMutationOptions(options), queryClient);
+    }
+
+export type hireCandidateResponse204 = {
+  data: void
+  status: 204
+}
+
+export type hireCandidateResponse404 = {
+  data: void
+  status: 404
+}
+
+export type hireCandidateResponse409 = {
+  data: void
+  status: 409
+}
+
+export type hireCandidateResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type hireCandidateResponseSuccess = (hireCandidateResponse204) & {
+  headers: Headers;
+};
+export type hireCandidateResponseError = (hireCandidateResponse404 | hireCandidateResponse409 | hireCandidateResponse422) & {
+  headers: Headers;
+};
+
+export type hireCandidateResponse = (hireCandidateResponseSuccess | hireCandidateResponseError)
+
+export const getHireCandidateUrl = (candidateId: string,) => {
+
+
+
+
+  return `/api/recruiter/candidates/${candidateId}/hire`
+}
+
+/**
+ * @summary Hire
+ */
+export const hireCandidate = async (candidateId: string, options?: RequestInit): Promise<hireCandidateResponse> => {
+
+  const res = await fetch(getHireCandidateUrl(candidateId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: hireCandidateResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as hireCandidateResponse
+}
+
+
+
+
+
+export const getHireCandidateMutationKey = () => ['hireCandidate'] as const;
+
+export const getHireCandidateMutationOptions = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof hireCandidate>>, TError,HireCandidateMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof hireCandidate>>, TError,HireCandidateMutationVariables, TContext> => {
+
+const mutationKey = getHireCandidateMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof hireCandidate>>, HireCandidateMutationVariables> = (props) => {
+          const {candidateId} = props ?? {};
+
+          return  hireCandidate(candidateId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type HireCandidateMutationResult = NonNullable<Awaited<ReturnType<typeof hireCandidate>>>
+
+    export type HireCandidateMutationError = void | HTTPValidationError
+    export type HireCandidateMutationVariables = {candidateId: string}
+
+    /** @summary Hire */
+export const useHireCandidate = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof hireCandidate>>, TError,HireCandidateMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof hireCandidate>>,
+        TError,
+        HireCandidateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getHireCandidateMutationOptions(options), queryClient);
+    }
+
+export type rejectCandidateResponse204 = {
+  data: void
+  status: 204
+}
+
+export type rejectCandidateResponse404 = {
+  data: void
+  status: 404
+}
+
+export type rejectCandidateResponse409 = {
+  data: void
+  status: 409
+}
+
+export type rejectCandidateResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type rejectCandidateResponseSuccess = (rejectCandidateResponse204) & {
+  headers: Headers;
+};
+export type rejectCandidateResponseError = (rejectCandidateResponse404 | rejectCandidateResponse409 | rejectCandidateResponse422) & {
+  headers: Headers;
+};
+
+export type rejectCandidateResponse = (rejectCandidateResponseSuccess | rejectCandidateResponseError)
+
+export const getRejectCandidateUrl = (candidateId: string,) => {
+
+
+
+
+  return `/api/recruiter/candidates/${candidateId}/reject`
+}
+
+/**
+ * Rejects a candidate from any open status. The reason is kept in their history.
+ * @summary Reject
+ */
+export const rejectCandidate = async (candidateId: string,
+    rejectBody: RejectBody, options?: RequestInit): Promise<rejectCandidateResponse> => {
+
+  const res = await fetch(getRejectCandidateUrl(candidateId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rejectBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: rejectCandidateResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as rejectCandidateResponse
+}
+
+
+
+
+
+export const getRejectCandidateMutationKey = () => ['rejectCandidate'] as const;
+
+export const getRejectCandidateMutationOptions = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectCandidate>>, TError,RejectCandidateMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectCandidate>>, TError,RejectCandidateMutationVariables, TContext> => {
+
+const mutationKey = getRejectCandidateMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectCandidate>>, RejectCandidateMutationVariables> = (props) => {
+          const {candidateId,data} = props ?? {};
+
+          return  rejectCandidate(candidateId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectCandidateMutationResult = NonNullable<Awaited<ReturnType<typeof rejectCandidate>>>
+    export type RejectCandidateMutationBody = RejectBody
+    export type RejectCandidateMutationError = void | HTTPValidationError
+    export type RejectCandidateMutationVariables = {candidateId: string;data: RejectBody}
+
+    /**
+ * Rejects a candidate from any open status. The reason is kept in their history.
+ * @summary Reject
+ */
+export const useRejectCandidate = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectCandidate>>, TError,RejectCandidateMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rejectCandidate>>,
+        TError,
+        RejectCandidateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRejectCandidateMutationOptions(options), queryClient);
+    }
+
+export type addRecruiterNoteResponse204 = {
+  data: void
+  status: 204
+}
+
+export type addRecruiterNoteResponse404 = {
+  data: void
+  status: 404
+}
+
+export type addRecruiterNoteResponse409 = {
+  data: void
+  status: 409
+}
+
+export type addRecruiterNoteResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type addRecruiterNoteResponseSuccess = (addRecruiterNoteResponse204) & {
+  headers: Headers;
+};
+export type addRecruiterNoteResponseError = (addRecruiterNoteResponse404 | addRecruiterNoteResponse409 | addRecruiterNoteResponse422) & {
+  headers: Headers;
+};
+
+export type addRecruiterNoteResponse = (addRecruiterNoteResponseSuccess | addRecruiterNoteResponseError)
+
+export const getAddRecruiterNoteUrl = (candidateId: string,) => {
+
+
+
+
+  return `/api/recruiter/candidates/${candidateId}/notes`
+}
+
+/**
+ * @summary Add Note
+ */
+export const addRecruiterNote = async (candidateId: string,
+    noteBody: NoteBody, options?: RequestInit): Promise<addRecruiterNoteResponse> => {
+
+  const res = await fetch(getAddRecruiterNoteUrl(candidateId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(noteBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: addRecruiterNoteResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as addRecruiterNoteResponse
+}
+
+
+
+
+
+export const getAddRecruiterNoteMutationKey = () => ['addRecruiterNote'] as const;
+
+export const getAddRecruiterNoteMutationOptions = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addRecruiterNote>>, TError,AddRecruiterNoteMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof addRecruiterNote>>, TError,AddRecruiterNoteMutationVariables, TContext> => {
+
+const mutationKey = getAddRecruiterNoteMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addRecruiterNote>>, AddRecruiterNoteMutationVariables> = (props) => {
+          const {candidateId,data} = props ?? {};
+
+          return  addRecruiterNote(candidateId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddRecruiterNoteMutationResult = NonNullable<Awaited<ReturnType<typeof addRecruiterNote>>>
+    export type AddRecruiterNoteMutationBody = NoteBody
+    export type AddRecruiterNoteMutationError = void | HTTPValidationError
+    export type AddRecruiterNoteMutationVariables = {candidateId: string;data: NoteBody}
+
+    /** @summary Add Note */
+export const useAddRecruiterNote = <TError = void | HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addRecruiterNote>>, TError,AddRecruiterNoteMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addRecruiterNote>>,
+        TError,
+        AddRecruiterNoteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddRecruiterNoteMutationOptions(options), queryClient);
     }

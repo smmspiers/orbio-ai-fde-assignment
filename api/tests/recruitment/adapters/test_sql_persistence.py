@@ -1,5 +1,6 @@
 """Recruitment's SQL repositories, against SQLite built by the migrations."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
@@ -106,3 +107,29 @@ async def test_inside_a_unit_of_work_the_repository_joins_its_transaction(
             await uow.commit()
     found = await candidates.find(request.candidate_id)
     assert (found is not None) is outer_commits
+
+
+async def test_concurrent_decisions_on_one_candidate(candidates: SqlCandidateRepository) -> None:
+    """Two recruiters at once: one wins, the other's stale save is refused, not mixed in."""
+    candidate_id = await created(candidates)
+    loaded = asyncio.Barrier(2)
+    outcomes: list[str] = []
+
+    async def note(text: str) -> None:
+        try:
+            candidate = await candidates.get(candidate_id)
+            await loaded.wait()  # both have read the same version
+            candidate.add_note(text, author="marta", now=NOW)
+            await candidates.save(candidate)
+            outcomes.append("saved")
+        except ConcurrentUpdate:
+            outcomes.append("refused")
+        except Exception as error:
+            outcomes.append(repr(error))
+
+    async with asyncio.timeout(10), asyncio.TaskGroup() as recruiters:
+        for text in ("one", "two"):
+            recruiters.create_task(note(text))
+
+    assert sorted(outcomes) == ["refused", "saved"]
+    assert len((await candidates.get(candidate_id)).notes) == 1
