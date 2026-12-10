@@ -26,7 +26,11 @@ from sazon.screening.adapters.outbound.llm.models import (
     build_model,
     model_settings,
 )
-from sazon.screening.adapters.outbound.llm.prompts import reply_prompt
+from sazon.screening.adapters.outbound.llm.prompts import (
+    EXTRACTION_INSTRUCTIONS,
+    REPLY_INSTRUCTIONS,
+    reply_prompt,
+)
 from sazon.screening.adapters.outbound.llm.reply_writer import SYSTEM_NAME, LlmReplyWriter
 from sazon.screening.adapters.outbound.llm.schemas import MessageReading
 from sazon.screening.adapters.outbound.llm.summariser import LlmScreeningSummariser
@@ -321,6 +325,13 @@ async def test_a_long_closing_message_is_sent_back() -> None:
 
     assert await LlmReplyWriter(model.model).write(context) == short
     assert "in one or two short sentences" in model.prompt
+
+
+def test_corrections_are_read_alongside_the_current_answer_and_only_confirmed_when_recorded() -> (
+    None
+):
+    assert "even in a message that also answers the current question" in EXTRACTION_INSTRUCTIONS
+    assert "Never say you've noted a change" in REPLY_INSTRUCTIONS
 
 
 async def test_the_recap_is_asked_for_as_one_natural_sentence() -> None:
