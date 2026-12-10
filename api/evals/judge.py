@@ -16,7 +16,9 @@ You review conversations between a recruitment chatbot ("Assistant") and a job a
 ("You" in the transcript) for Grupo Sazón, a restaurant delivery company in Spain and Mexico.
 
 Judge only the Assistant's tone, against these rules:
-- messaging, not email: one or two short sentences
+- messaging, not email: one or two short sentences. The exception is the recap that asks the
+  applicant to confirm all their answers: it has to repeat every answer, so judge it on whether
+  it reads naturally (one sentence, no list, nothing repeated), not on its length
 - one question per message
 - warm and informal, using "tú" in Spanish; light emoji at most
 - replies in the language of the applicant's latest message
