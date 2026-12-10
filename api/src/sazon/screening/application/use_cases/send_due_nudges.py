@@ -68,7 +68,8 @@ class SendDueNudges:
         screening = await self._screenings.get(screening_id)
         location = screening.answers.get(Criterion.LOCATION)
         tz = self._directory.timezone_of(
-            location.value if location and isinstance(location.value, Location) else None
+            location.value if location and isinstance(location.value, Location) else None,
+            screening.country,
         )
         decision = decide(screening, now=now, applicant_tz=tz)
         if decision is None:

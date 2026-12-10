@@ -1,7 +1,10 @@
 from datetime import timedelta
 
-from sazon.screening.application.dto import NudgeReport
+import pytest
+
+from sazon.screening.application.dto import NudgeReport, StartScreeningRequest
 from sazon.screening.domain.outcome import OutcomeKind
+from sazon.screening.domain.values import Country
 from sazon.shared_kernel.ids import ScreeningId
 from support.screening_app import ScreeningApp
 
@@ -24,6 +27,17 @@ async def test_a_silent_applicant_is_nudged_and_the_nudge_delivered() -> None:
     assert await app.send_due_nudges.execute() == NudgeReport(nudged=1)
     assert app.messenger.sent == [(screening_id, "nudge 1[es]")]
     assert app.stored(screening_id).transcript[-1].text == "nudge 1[es]"
+
+
+@pytest.mark.parametrize(("country", "nudged"), [(Country.MEXICO, 0), (Country.SPAIN, 1)])
+async def test_quiet_hours_follow_the_guessed_country_until_the_location_is_known(
+    country: Country, nudged: int
+) -> None:
+    app = ScreeningApp()
+    await app.start.execute(StartScreeningRequest(country=country))
+    app.clock.advance(timedelta(hours=2))  # 14:00 UTC: 08:00 in Mexico City, 15:00 in Madrid
+
+    assert (await app.send_due_nudges.execute()).nudged == nudged
 
 
 async def test_running_twice_sends_one_nudge() -> None:

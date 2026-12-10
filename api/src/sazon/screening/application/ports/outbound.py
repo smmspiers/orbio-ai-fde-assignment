@@ -22,7 +22,7 @@ from sazon.screening.application.queries.views import (
     StatsPeriod,
 )
 from sazon.screening.domain.screening import Screening
-from sazon.screening.domain.values import Location
+from sazon.screening.domain.values import Country, Location
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -112,8 +112,9 @@ class ServiceAreaDirectory(Protocol):
         """Match free text ("CDMX", "Vallecas") to a location, served or not. None if unknown."""
         ...
 
-    def timezone_of(self, location: Location | None) -> tzinfo:
-        """The applicant's time zone, for quiet hours; a default before the location is known."""
+    def timezone_of(self, location: Location | None, country: Country | None = None) -> tzinfo:
+        """The applicant's time zone, for quiet hours: their city's; else their country's (the
+        guess made when the chat started, before they say where they are); else a default."""
         ...
 
 

@@ -46,9 +46,11 @@ class YamlServiceAreaDirectory:
     def __init__(self, config: ServiceAreasConfig) -> None:
         self._default_tz = ZoneInfo(config.default_timezone)
         self._timezones: dict[tuple[Country, str], ZoneInfo] = {}
+        self._country_timezones: dict[Country, ZoneInfo] = {}
         self._places: dict[str, set[Location]] = defaultdict(set)
 
         for country, country_config in config.countries.items():
+            self._country_timezones[country] = ZoneInfo(country_config.timezone)
             for city, city_config in country_config.cities.items():
                 tz = city_config.timezone or country_config.timezone
                 self._timezones[country, city] = ZoneInfo(tz)
@@ -88,10 +90,14 @@ class YamlServiceAreaDirectory:
             return next(iter(zoned))
         return next((loc for loc in candidates if loc.zone is None), None)
 
-    def timezone_of(self, location: Location | None) -> tzinfo:
-        if location is None or location.country is None:
-            return self._default_tz
-        return self._timezones.get((location.country, location.city), self._default_tz)
+    def timezone_of(self, location: Location | None, country: Country | None = None) -> tzinfo:
+        if location is not None and location.country is not None:
+            city = self._timezones.get((location.country, location.city))
+            if city is not None:
+                return city
+        if country is not None:
+            return self._country_timezones.get(country, self._default_tz)
+        return self._default_tz
 
     def _named_in(self, folded: str) -> set[Location]:
         words = folded.split()

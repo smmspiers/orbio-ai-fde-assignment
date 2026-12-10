@@ -117,6 +117,9 @@ def test_time_zones_come_from_the_city_or_its_country(
     monterrey = directory.resolve("Monterrey")
     assert directory.timezone_of(monterrey) == ZoneInfo("America/Monterrey")
     assert directory.timezone_of(None) == ZoneInfo("Europe/Madrid")
+    # Before they say where they are: the country guessed when the chat started.
+    assert directory.timezone_of(None, Country.MEXICO) == ZoneInfo("America/Mexico_City")
+    assert directory.timezone_of(ROMA, Country.SPAIN) == ZoneInfo("America/Mexico_City")
     assert directory.timezone_of(directory.resolve("Lisboa")) == ZoneInfo("Europe/Madrid")
 
 

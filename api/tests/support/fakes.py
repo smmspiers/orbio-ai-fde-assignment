@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from types import TracebackType
 from typing import Self
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sazon.screening.application.dto import (
     Extraction,
@@ -22,7 +23,7 @@ from sazon.screening.application.errors import (
 )
 from sazon.screening.application.queries.views import ConversationMessage, ConversationView
 from sazon.screening.domain.screening import Role, Screening
-from sazon.screening.domain.values import Location
+from sazon.screening.domain.values import Country, Location
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -139,6 +140,12 @@ class FakeUnitOfWork:
         self.store.commits += 1
 
 
+COUNTRY_TIMEZONES = {
+    Country.SPAIN: ZoneInfo("Europe/Madrid"),
+    Country.MEXICO: ZoneInfo("America/Mexico_City"),
+}
+
+
 class FakeDirectory:
     def __init__(self, places: dict[str, Location] | None = None) -> None:
         self.places = places or {}
@@ -146,7 +153,10 @@ class FakeDirectory:
     def resolve(self, place: str) -> Location | None:
         return self.places.get(place.lower())
 
-    def timezone_of(self, location: Location | None) -> tzinfo:
+    def timezone_of(self, location: Location | None, country: Country | None = None) -> tzinfo:
+        """UTC, unless only the country is known: then a real one, to test quiet hours by it."""
+        if location is None and country is not None:
+            return COUNTRY_TIMEZONES[country]
         return UTC
 
 
