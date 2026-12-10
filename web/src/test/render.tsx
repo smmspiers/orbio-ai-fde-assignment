@@ -25,7 +25,8 @@ export function fakeApi(routes: Record<string, Route>) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      // JSON bodies are parsed; anything else (a voice message's WAV) is passed on as it is.
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
       requests.push({ method, url, body });
       const route = routes[`${method} ${url}`];
       if (!route) return new Response(null, { status: 500 });

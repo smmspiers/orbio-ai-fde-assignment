@@ -21,6 +21,15 @@ export const STRINGS = {
     eraseConfirm:
       "¿Borrar tus datos? Se cerrará la conversación y eliminaremos tus respuestas. No se puede deshacer.",
     erased: "Tus datos se han borrado. Puedes cerrar esta página.",
+    record: "Grabar un mensaje de voz",
+    recording: "Grabando",
+    sendRecording: "Enviar mensaje de voz",
+    cancelRecording: "Descartar",
+    micDenied: "No hay acceso al micrófono. Puedes escribir tu respuesta.",
+    voiceMessage: "🎤 Mensaje de voz…",
+    notHeard: "No te he oído bien. ¿Lo intentas otra vez, o lo escribes?",
+    listen: "Escuchar",
+    stopListening: "Parar",
   },
   en: {
     title: "Sofía · Grupo Sazón",
@@ -41,6 +50,15 @@ export const STRINGS = {
     eraseConfirm:
       "Delete your data? The conversation will end and your answers will be removed. This can't be undone.",
     erased: "Your data has been deleted. You can close this page.",
+    record: "Record a voice message",
+    recording: "Recording",
+    sendRecording: "Send voice message",
+    cancelRecording: "Discard",
+    micDenied: "No access to the microphone. You can type your answer instead.",
+    voiceMessage: "🎤 Voice message…",
+    notHeard: "I didn't catch that. Try again, or type it?",
+    listen: "Listen",
+    stopListening: "Stop",
   },
 } as const satisfies Record<Language, Record<string, string>>;
 
