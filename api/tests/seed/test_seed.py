@@ -18,7 +18,7 @@ NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 
 
 async def test_the_seed_fills_every_view_of_the_dashboard(tmp_path: Path) -> None:
-    settings = Settings(database_url=f"sqlite:///{tmp_path / 'demo.db'}")
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'demo.sqlite'}")
     engine = make_engine(settings.database_url)
     async with engine.begin() as connection:
         await connection.run_sync(SQLModel.metadata.create_all)

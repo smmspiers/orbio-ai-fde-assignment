@@ -77,6 +77,8 @@ def test_provider_keys_come_from_the_env_file(
 
 
 def test_relative_sqlite_paths_mean_the_repository_root() -> None:
-    settings = Settings(database_url="sqlite:///./sazon.db", dbos_system_database_url="sqlite://")
-    assert settings.database_url == f"sqlite:///{ROOT / 'sazon.db'}"
+    settings = Settings(
+        database_url="sqlite:///./sazon.sqlite", dbos_system_database_url="sqlite://"
+    )
+    assert settings.database_url == f"sqlite:///{ROOT / 'sazon.sqlite'}"
     assert settings.dbos_system_database_url == "sqlite://"  # anything else is left alone

@@ -5,7 +5,7 @@ stand-ins for the LLM calls (no API key, no cost), then has recruiters work the 
 database must exist and be migrated first (``pnpm db:migrate``).
 
     pnpm seed
-    pnpm seed --database-url sqlite:///./demo.db
+    pnpm seed --database-url sqlite:///./demo.sqlite
 """
 
 import argparse

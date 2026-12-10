@@ -22,7 +22,7 @@ _PROVIDER_KEY = re.compile(r"[A-Z][A-Z0-9_]*_API_KEY")
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SAZON_", env_file=ENV_FILE, extra="ignore")
 
-    database_url: str = "sqlite:///./sazon.db"
+    database_url: str = "sqlite:///./sazon.sqlite"
     # DBOS system database (workflow checkpoints + schedules). SQLite for the build,
     # Postgres in production (it can share the app's Postgres under its own schema).
     dbos_system_database_url: str = "sqlite:///./sazon_dbos.sqlite"
