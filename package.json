@@ -18,6 +18,7 @@
     "build": "pnpm --filter web build",
     "eval": "cd api && uv run python -m evals",
     "db:migrate": "cd api && uv run alembic upgrade head",
+    "seed": "cd api && uv run python -m seed",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

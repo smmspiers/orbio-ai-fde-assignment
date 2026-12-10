@@ -45,13 +45,14 @@ ignore = [
 "api/tests/**" = ["ANN", "S"]
 "api/migrations/**" = ["ANN"]
 "api/evals/**" = ["T201"]
+"api/seed/**" = ["T201", "S311"] # demo data: a seeded random generator on purpose
 
 [tool.ty.environment]
 python-version = "3.15"
 root = ["api/src", "api/tests", "api"]
 
 [tool.ty.src]
-include = ["api/src", "api/tests", "api/evals"]
+include = ["api/src", "api/tests", "api/evals", "api/seed"]
 
 [tool.ty.terminal]
 error-on-warning = true

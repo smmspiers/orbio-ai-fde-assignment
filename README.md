@@ -32,6 +32,12 @@ Then add the API key for the provider in `SAZON_LLM_MODEL`.
 pnpm db:migrate
 ```
 
+To try the recruiter dashboard with realistic data, add the demo screenings and candidates. About sixty applicants go through the real screening flow, with scripted stand-ins for the LLM, so no API key is needed. It runs once per database:
+
+```bash
+pnpm seed
+```
+
 ## Develop
 
 Run the API (http://localhost:8000) and the web app (http://localhost:5173) together:
