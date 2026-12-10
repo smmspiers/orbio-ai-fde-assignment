@@ -47,7 +47,7 @@ from sazon.screening.application.ports.outbound import (
 )
 from sazon.screening.domain.criteria import ASKING_ORDER, ClarificationReason
 from sazon.screening.domain.errors import InvalidAnswer
-from sazon.screening.domain.flow import ConfirmRecap, next_action
+from sazon.screening.domain.flow import AskPlatforms, ConfirmRecap, next_action
 from sazon.screening.domain.outcome import OutcomeKind
 from sazon.screening.domain.screening import AnswerResult, Screening
 from sazon.screening.domain.values import (
@@ -159,6 +159,7 @@ class HandleApplicantMessage:
         now = self._clock.now()
         effects: list[Effect] = []
 
+        asked_platforms = isinstance(next_action(screening), AskPlatforms)
         if not screening.has_consent:
             if extraction.gives_consent is None:
                 return effects  # answers wait for consent; the reply asks for it again
@@ -175,6 +176,15 @@ class HandleApplicantMessage:
             answered.add(proposed.proposal.criterion)
             if not screening.is_open:
                 return effects
+
+        if screening.is_open and screening.asks_platforms_next:
+            named = extraction.platforms
+            if named is not None:
+                effects.append(
+                    screening.record_platforms(named.platforms, named.raw_quote, now=now)
+                )
+            elif asked_platforms:  # asked once: no answer about the apps closes it too
+                effects.append(screening.record_platforms((), "", now=now))
 
         for criterion in extraction.not_understood:
             if criterion not in answered:

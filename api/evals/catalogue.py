@@ -170,6 +170,16 @@ SCENARIOS: tuple[Scenario, ...] = (
         tags=("messy",),
     ),
     Scenario(
+        id="years-then-apps",
+        title="Gives the years, names the apps only when asked",
+        facts=Facts(full_name="Marta Gil", zone="Chamberí", platforms=("Glovo", "Uber Eats")),
+        behaviour="Answer each question briefly. When asked about delivery experience, give "
+        "only the number of years and don't mention any apps. Name the apps only if you're "
+        "asked which ones.",
+        expect=QUALIFIED,
+        tags=("messy",),
+    ),
+    Scenario(
         id="asks-questions",
         title="Asks about pay and vehicles mid-flow",
         facts=Facts(full_name="Raúl Jiménez", zone="Arganzuela"),

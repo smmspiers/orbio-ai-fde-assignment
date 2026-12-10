@@ -35,6 +35,7 @@ from sazon.screening.application.dto import (
     ExtractionContext,
     LicenceProposal,
     NameProposal,
+    PlatformsProposal,
     ProposedAnswer,
     ReplyContext,
     StartDateProposal,
@@ -130,6 +131,18 @@ async def test_the_extractor_turns_the_models_reading_into_proposals() -> None:
     assert not extraction.wants_human
     assert not extraction.wants_to_stop
     assert not extraction.abusive
+
+
+async def test_the_extractor_reads_the_apps_and_years_apart() -> None:
+    apps = {"platforms": {"quote": "Glovo y Rappi", "value": ["Glovo", "Rappi"]}}
+    model = Scripted(output(language="es", answers=apps))
+    extraction = await LlmMessageExtractor(model.model).extract(extraction_context("Glovo y Rappi"))
+    assert extraction.platforms == PlatformsProposal(("Glovo", "Rappi"), "Glovo y Rappi")
+
+    years_only = {"experience": {"quote": "2 años", "value": {"years": 2}}}
+    model = Scripted(output(language="es", answers=years_only))
+    extraction = await LlmMessageExtractor(model.model).extract(extraction_context("2 años"))
+    assert extraction.answers[0].proposal == ExperienceProposal(2, None)
 
 
 async def test_the_extractor_reads_consent_intent_and_questions() -> None:

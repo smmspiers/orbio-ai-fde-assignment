@@ -18,6 +18,7 @@ from sazon.screening.application.dto import (
     LicenceProposal,
     LocationProposal,
     NameProposal,
+    PlatformsProposal,
     Proposal,
     ProposedAnswer,
     ScheduleProposal,
@@ -82,7 +83,8 @@ def to_extraction(reading: MessageReading) -> Extraction:
         answers.append(_proposed(ScheduleProposal(shifts), found.schedule))
     if found.experience:
         years, platforms = found.experience.value.years, found.experience.value.platforms
-        answers.append(_proposed(ExperienceProposal(years, tuple(platforms)), found.experience))
+        apps = None if platforms is None else tuple(platforms)
+        answers.append(_proposed(ExperienceProposal(years, apps), found.experience))
     if found.start_date:
         answers.append(_proposed(StartDateProposal(found.start_date.value), found.start_date))
 
@@ -90,6 +92,9 @@ def to_extraction(reading: MessageReading) -> Extraction:
         language=reading.language,
         gives_consent={"accepts": True, "declines": False, None: None}[reading.consent],
         answers=tuple(answers),
+        platforms=None
+        if found.platforms is None
+        else PlatformsProposal(tuple(found.platforms.value), found.platforms.quote),
         not_understood=tuple(reading.not_understood),
         confirms_recap=reading.confirms_recap,
         question=reading.question,

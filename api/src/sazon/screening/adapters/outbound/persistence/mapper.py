@@ -55,7 +55,7 @@ def value_to_json(value: AnswerValue) -> dict[str, Any]:
         case SchedulePreference(shifts=shifts):
             return {"shifts": sorted(shifts)}
         case DeliveryExperience(years=years, platforms=platforms):
-            return {"years": years, "platforms": list(platforms)}
+            return {"years": years, "platforms": None if platforms is None else list(platforms)}
         case StartDate(value=on):
             return {"value": on.isoformat()}
 
@@ -74,7 +74,10 @@ def value_from_json(criterion: Criterion, data: dict[str, Any]) -> AnswerValue:
         case Criterion.SCHEDULE:
             return SchedulePreference(frozenset(Shift(s) for s in data["shifts"]))
         case Criterion.EXPERIENCE:
-            return DeliveryExperience(data["years"], tuple(data["platforms"]))
+            platforms = data.get("platforms")
+            return DeliveryExperience(
+                data["years"], None if platforms is None else tuple(platforms)
+            )
         case Criterion.START_DATE:
             return StartDate(date.fromisoformat(data["value"]))
 

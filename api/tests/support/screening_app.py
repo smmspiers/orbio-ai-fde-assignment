@@ -14,6 +14,7 @@ from sazon.screening.application.dto import (
     LicenceProposal,
     LocationProposal,
     NameProposal,
+    PlatformsProposal,
     Proposal,
     ProposedAnswer,
     ScheduleProposal,
@@ -144,12 +145,14 @@ def extraction(
     wants_human: bool = False,
     wants_to_stop: bool = False,
     abusive: bool = False,
+    platforms: PlatformsProposal | None = None,
 ) -> Extraction:
     """What the extractor read from one message; Spanish unless said otherwise."""
     return Extraction(
         language=language,
         gives_consent=gives_consent,
         answers=answers,
+        platforms=platforms,
         not_understood=not_understood,
         confirms_recap=confirms_recap,
         question=question,

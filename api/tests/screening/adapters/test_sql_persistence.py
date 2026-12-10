@@ -21,6 +21,7 @@ from sazon.screening.application.errors import ConcurrentUpdate, ScreeningNotFou
 from sazon.screening.domain.criteria import ClarificationReason, Criterion
 from sazon.screening.domain.outcome import DisqualificationReason, OutcomeKind
 from sazon.screening.domain.screening import ERASED_TEXT, Screening
+from sazon.screening.domain.values import Answer, DeliveryExperience
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 from support.screening_builders import NOW, fully_answered, licence, name, new_screening
@@ -138,6 +139,20 @@ async def test_save_appends_the_conversation_and_bumps_the_version(
     loaded = await screenings.get(screening.id)
     assert loaded.version == 2
     assert [m.text for m in loaded.transcript][-2:] == ["mensaje 1", "respuesta 1"]
+
+
+async def test_experience_whose_apps_are_not_asked_yet_round_trips(
+    screenings: SqlScreeningRepository,
+) -> None:
+    screening = new_screening()
+    screening.record_answer(Answer(DeliveryExperience(2), raw_quote="2 años"), now=NOW)
+    await screenings.add(screening)
+    stored = await screenings.get(screening.id)
+    assert stored.answers[Criterion.EXPERIENCE].value == DeliveryExperience(2, None)
+    stored.record_platforms((), "ninguna", now=NOW)
+    await screenings.save(stored)
+    reloaded = (await screenings.get(screening.id)).answers[Criterion.EXPERIENCE]
+    assert reloaded.value == DeliveryExperience(2, ())
 
 
 async def test_answers_can_be_corrected(screenings: SqlScreeningRepository) -> None:

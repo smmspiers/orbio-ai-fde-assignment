@@ -101,7 +101,7 @@ def matches(criterion: Criterion, value: object, facts: Facts) -> bool:
         case Criterion.SCHEDULE, SchedulePreference(shifts=shifts):
             return shifts == facts.shifts
         case Criterion.EXPERIENCE, DeliveryExperience(years=years, platforms=platforms):
-            return abs(years - facts.years_experience) <= 0.5 and set(platforms) == set(
+            return abs(years - facts.years_experience) <= 0.5 and set(platforms or ()) == set(
                 facts.platforms
             )
         case Criterion.START_DATE, StartDate(value=start):

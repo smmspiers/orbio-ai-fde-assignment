@@ -22,6 +22,12 @@ class Ask:
 
 
 @dataclass(frozen=True, slots=True)
+class AskPlatforms:
+    """The follow-up to experience: which delivery apps. One question per message, so the
+    years and the apps are asked separately."""
+
+
+@dataclass(frozen=True, slots=True)
 class Clarify:
     criterion: Criterion
     reason: ClarificationReason
@@ -37,7 +43,7 @@ class Close:
     outcome: Outcome
 
 
-type NextAction = AskConsent | Ask | Clarify | ConfirmRecap | Close
+type NextAction = AskConsent | Ask | AskPlatforms | Clarify | ConfirmRecap | Close
 
 
 def next_action(screening: Screening) -> NextAction:
@@ -47,6 +53,8 @@ def next_action(screening: Screening) -> NextAction:
         return AskConsent()
     if (pending := screening.pending_clarification) is not None:
         return Clarify(pending.criterion, pending.reason)
+    if screening.asks_platforms_next:
+        return AskPlatforms()
     if missing := screening.missing_criteria:
         return Ask(missing[0])
     return ConfirmRecap()

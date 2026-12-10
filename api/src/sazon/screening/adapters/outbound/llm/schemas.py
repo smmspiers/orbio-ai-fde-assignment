@@ -48,13 +48,19 @@ class QuotedShifts(Quoted):
 
 class Experience(_Strict):
     years: float = Field(description="Years of delivery work; 0 if none. Months as a fraction.")
-    platforms: list[str] = Field(
-        default_factory=list, description="Delivery platforms named, e.g. Glovo, Rappi."
+    platforms: list[str] | None = Field(
+        default=None,
+        description="Delivery apps named, e.g. Glovo, Rappi; [] if they say none; null if "
+        "they didn't mention apps.",
     )
 
 
 class QuotedExperience(Quoted):
     value: Experience
+
+
+class QuotedPlatforms(Quoted):
+    value: list[str] = Field(description="Every delivery app named, e.g. Glovo; [] for none.")
 
 
 class QuotedDate(Quoted):
@@ -73,7 +79,14 @@ class ExtractedAnswers(_Strict):
     )
     availability: QuotedAvailability | None = None
     schedule: QuotedShifts | None = None
-    experience: QuotedExperience | None = None
+    experience: QuotedExperience | None = Field(
+        default=None, description="Only when the message gives a number of years (0 for none)."
+    )
+    platforms: QuotedPlatforms | None = Field(
+        default=None,
+        description="Only when they were asked which delivery apps they've worked with and "
+        "the message names them, or says none, without giving years.",
+    )
     start_date: QuotedDate | None = None
 
 

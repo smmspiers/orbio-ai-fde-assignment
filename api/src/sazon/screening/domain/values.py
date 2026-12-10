@@ -133,17 +133,27 @@ def _canonical_platform(name: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class DeliveryExperience:
-    """Years of delivery work and the platforms used. No experience (0 years) is a valid answer."""
+    """Years of delivery work and the platforms used. No experience (0 years) is a valid answer.
+
+    ``platforms`` is None until the applicant has said which apps they used, if any: the years
+    and the apps are asked as two questions, and ``()`` means none.
+    """
 
     criterion: ClassVar[Criterion] = Criterion.EXPERIENCE
     years: float
-    platforms: tuple[str, ...] = ()
+    platforms: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if math.isnan(self.years) or not 0 <= self.years <= MAX_YEARS_EXPERIENCE:
             raise InvalidAnswer(ClarificationReason.OUT_OF_RANGE)
-        canonical = (_canonical_platform(p) for p in self.platforms if p.strip())
-        object.__setattr__(self, "platforms", tuple(dict.fromkeys(canonical)))
+        if self.platforms is not None:
+            canonical = (_canonical_platform(p) for p in self.platforms if p.strip())
+            object.__setattr__(self, "platforms", tuple(dict.fromkeys(canonical)))
+
+    @property
+    def platforms_unknown(self) -> bool:
+        """Has delivered, but hasn't said on which apps yet."""
+        return self.years > 0 and self.platforms is None
 
 
 @dataclass(frozen=True, slots=True)

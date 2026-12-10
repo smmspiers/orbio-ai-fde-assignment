@@ -99,7 +99,15 @@ class ScheduleProposal:
 class ExperienceProposal:
     criterion: ClassVar[Criterion] = Criterion.EXPERIENCE
     years: float
-    platforms: tuple[str, ...] = ()
+    platforms: tuple[str, ...] | None = None  # None: apps not mentioned
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformsProposal:
+    """The delivery apps, in answer to the follow-up question; () for none."""
+
+    platforms: tuple[str, ...]
+    raw_quote: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +171,7 @@ class Extraction:
     language: Language
     gives_consent: bool | None = None  # True accepts, False declines, None: not about consent
     answers: tuple[ProposedAnswer, ...] = ()
+    platforms: PlatformsProposal | None = None  # answers the follow-up to experience
     not_understood: tuple[Criterion, ...] = ()  # answered, but nothing usable could be read
     confirms_recap: bool = False
     question: str | None = None  # for the FAQ
@@ -259,7 +268,7 @@ class QualifiedApplicant:
             availability=tuple(sorted(availability.options)),
             shifts=tuple(sorted(schedule.shifts)),
             years_experience=experience.years,
-            platforms=experience.platforms,
+            platforms=experience.platforms or (),
             start_date=start.value,
             raw_quotes={c.value: a.raw_quote for c, a in screening.answers.items()},
             low_confidence=tuple(

@@ -24,6 +24,7 @@ from sazon.screening.domain.criteria import (
 from sazon.screening.domain.eligibility import knockout_reason
 from sazon.screening.domain.errors import (
     ConsentRequired,
+    ExperienceNotAnswered,
     NudgeOutOfOrder,
     RecapNotReady,
     ScreeningClosed,
@@ -34,7 +35,13 @@ from sazon.screening.domain.outcome import (
     Outcome,
     OutcomeKind,
 )
-from sazon.screening.domain.values import Answer, Confidence, FullName, StartDate
+from sazon.screening.domain.values import (
+    Answer,
+    Confidence,
+    DeliveryExperience,
+    FullName,
+    StartDate,
+)
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -145,6 +152,20 @@ class Screening:
         return tuple(c for c in ASKING_ORDER if c not in self.answers)
 
     @property
+    def asks_platforms_next(self) -> bool:
+        """The follow-up to the experience answer: which apps. Asked right after the years,
+        before any later question, and only once (``record_platforms`` closes it)."""
+        experience = self.answers.get(Criterion.EXPERIENCE)
+        if experience is None or not isinstance(experience.value, DeliveryExperience):
+            return False
+        earlier_missing = [
+            c
+            for c in self.missing_criteria
+            if ASKING_ORDER.index(c) < ASKING_ORDER.index(Criterion.EXPERIENCE)
+        ]
+        return experience.value.platforms_unknown and not earlier_missing
+
+    @property
     def current_stage(self) -> Stage:
         if self.outcome is not None:
             return self.outcome.stage
@@ -152,6 +173,8 @@ class Screening:
             return Stage.CONSENT
         if self.pending_clarification is not None:
             return Stage.of(self.pending_clarification.criterion)
+        if self.asks_platforms_next:
+            return Stage.EXPERIENCE
         missing = self.missing_criteria
         return Stage.of(missing[0]) if missing else Stage.RECAP
 
@@ -226,6 +249,21 @@ class Screening:
             return Disqualified(reason)
         return Accepted(criterion, answer.confidence, corrected)
 
+    def record_platforms(
+        self, platforms: tuple[str, ...], raw_quote: str, *, now: datetime
+    ) -> Accepted:
+        """The apps, in answer to the follow-up; ``()`` for none, or no answer to it. Either way
+        the follow-up is asked only once."""
+        self._require_open()
+        self._require_consent()
+        answer = self.answers.get(Criterion.EXPERIENCE)
+        if answer is None or not isinstance(answer.value, DeliveryExperience):
+            raise ExperienceNotAnswered
+        quote = f"{answer.raw_quote} / {raw_quote}" if raw_quote else answer.raw_quote
+        value = DeliveryExperience(answer.value.years, platforms)
+        self.answers[Criterion.EXPERIENCE] = replace(answer, value=value, raw_quote=quote)
+        return Accepted(Criterion.EXPERIENCE, answer.confidence, corrected=False)
+
     def reject_answer(
         self, criterion: Criterion, reason: ClarificationReason, *, now: datetime
     ) -> AnswerResult:
@@ -237,7 +275,11 @@ class Screening:
     def confirm_recap(self, *, now: datetime) -> Outcome:
         self._require_open()
         self._require_consent()
-        if self.missing_criteria or self.pending_clarification is not None:
+        if (
+            self.missing_criteria
+            or self.pending_clarification is not None
+            or self.asks_platforms_next
+        ):
             raise RecapNotReady
         return self._close(OutcomeKind.QUALIFIED, now)
 

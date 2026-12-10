@@ -10,11 +10,19 @@ from sazon.screening.application.dto import (
     LicenceProposal,
     LocationProposal,
     NameProposal,
+    PlatformsProposal,
     ReplyContext,
 )
 from sazon.screening.application.errors import ConcurrentUpdate, ScreeningNotFound
 from sazon.screening.domain.criteria import ClarificationReason, Criterion, Stage
-from sazon.screening.domain.flow import Ask, AskConsent, Clarify, Close, ConfirmRecap
+from sazon.screening.domain.flow import (
+    Ask,
+    AskConsent,
+    AskPlatforms,
+    Clarify,
+    Close,
+    ConfirmRecap,
+)
 from sazon.screening.domain.outcome import DisqualificationReason, EscalationReason, OutcomeKind
 from sazon.screening.domain.screening import (
     Accepted,
@@ -24,7 +32,7 @@ from sazon.screening.domain.screening import (
     Role,
     Warned,
 )
-from sazon.screening.domain.values import Confidence
+from sazon.screening.domain.values import Confidence, DeliveryExperience
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 from support.fakes import ScriptedExtractor
@@ -94,6 +102,40 @@ async def test_declining_consent_closes_the_screening(
     assert outcome is not None
     assert (outcome.kind, outcome.stage) == (OutcomeKind.OPTED_OUT, Stage.CONSENT)
     assert app.stored(screening_id).answers == {}
+
+
+async def answered_up_to_experience(app: ScreeningApp, screening_id: ScreeningId) -> None:
+    everything_but_apps = [
+        p for p in EVERYTHING.answers if p.proposal.criterion is not Criterion.START_DATE
+    ]
+    two_years = proposed(ExperienceProposal(2), "2 años")
+    answers = [
+        two_years if p.proposal.criterion is Criterion.EXPERIENCE else p
+        for p in everything_but_apps
+    ]
+    await app.turn(screening_id, "…", extraction(*answers, gives_consent=True))
+    assert app.reply_writer.contexts[-1].next_action == AskPlatforms()
+
+
+async def test_the_apps_answer_the_follow_up(app: ScreeningApp, screening_id: ScreeningId) -> None:
+    await answered_up_to_experience(app, screening_id)
+
+    apps = PlatformsProposal(("Glovo", "Uber Eats"), "Glovo y Uber Eats")
+    await app.turn(screening_id, "Glovo y Uber Eats", extraction(platforms=apps))
+
+    experience = app.stored(screening_id).answers[Criterion.EXPERIENCE].value
+    assert experience == DeliveryExperience(2, ("Glovo", "Uber Eats"))
+    assert last_reply_context(app).next_action == Ask(Criterion.START_DATE)
+
+
+async def test_the_apps_are_asked_only_once(app: ScreeningApp, screening_id: ScreeningId) -> None:
+    await answered_up_to_experience(app, screening_id)
+
+    await app.turn(screening_id, "no me acuerdo", extraction())
+
+    experience = app.stored(screening_id).answers[Criterion.EXPERIENCE].value
+    assert experience == DeliveryExperience(2, ())
+    assert last_reply_context(app).next_action == Ask(Criterion.START_DATE)
 
 
 async def test_answers_are_applied_in_asking_order(

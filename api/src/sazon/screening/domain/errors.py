@@ -17,6 +17,11 @@ class ScreeningClosed(DomainError):
         super().__init__("the screening already has an outcome")
 
 
+class ExperienceNotAnswered(DomainError):
+    def __init__(self) -> None:
+        super().__init__("the apps follow the experience answer, which hasn't been given")
+
+
 class RecapNotReady(DomainError):
     def __init__(self) -> None:
         super().__init__("the recap can only be confirmed once every criterion is answered")

@@ -213,7 +213,7 @@ It enforces these invariants:
 **Value objects:** `FullName`, `DriversLicence`, `Location(city, served, country, zone)`, `Availability` (a set), `SchedulePreference` (a set of shifts), `DeliveryExperience(years, platforms)`, `StartDate`, `Language`, `Answer(value, raw_quote, confidence)`, `Outcome`, `DisqualificationReason`, `EscalationReason`. Each answer value knows its own criterion, so an answer can't be filed under the wrong one. **Entity inside the aggregate:** `Message(role, text, sent_at, language)`.
 
 **Domain services and policies** (pure functions):
-- **`ScreeningFlow`** decides the next action from the aggregate's state: `Ask(criterion)`, `Clarify(criterion, reason)`, `ConfirmRecap`, `Close(outcome)` or `Escalate`. **This is the state machine from section 2.**
+- **`ScreeningFlow`** decides the next action from the aggregate's state: `Ask(criterion)`, `AskPlatforms` (the follow-up to experience), `Clarify(criterion, reason)`, `ConfirmRecap`, `Close(outcome)` or `Escalate`. **This is the state machine from section 2.**
 - **`EligibilityPolicy`** holds the knockout rules.
 - **`ReengagementPolicy`** decides, given the time since the last message and the nudges already sent, whether to nudge, how many times, and when to mark the screening abandoned.
 
@@ -458,7 +458,7 @@ api/
 | city / zone | `{country, city, zone}` | Must match `service_areas.yaml` (aliases + fuzzy match + LLM normalisation). | **Outside the area ⇒ DQ** (offer a waitlist) |
 | availability | enum[] {full_time, part_time, weekends} | Must map to the enum. Multiple values allowed. | — |
 | preferred_schedule | enum[] {morning, afternoon, evening, flexible} | Must map to the enum. | — |
-| experience | `{years: float, platforms: [str]}` | years ≥ 0; "none" is valid (0 years). Normalise platform names (Glovo, Uber Eats, Rappi, DiDi Food, Just Eat…). | — |
+| experience | `{years: float, platforms: [str] \| null}` | years ≥ 0; "none" is valid (0 years). `platforms` is null until the apps follow-up is answered. Normalise platform names (Glovo, Uber Eats, Rappi, DiDi Food, Just Eat…). | — |
 | start_date | ISO date + raw text | Parse relative dates ("next Monday", "en dos semanas") against today; must not be in the past. | — |
 | *(meta)* language, consent, sentiment, status, drop_off_stage, summary | | | |
 
@@ -471,7 +471,7 @@ Each field keeps its `raw_answer` and a `confidence` so recruiters can see what 
 3. **Driver's license** ← knockout question
 4. **City / zone** ← knockout question
 5. **Availability → schedule**
-6. **Experience**
+6. **Experience → apps.** Two questions, since a message asks one: years first, then (if they've delivered and didn't already say) which apps. The apps question is asked once; no answer to it still moves on.
 7. **Start date**
 8. **Confirm.** Show a short recap: "Is this right?" The candidate can correct any field.
 9. **Outcome**

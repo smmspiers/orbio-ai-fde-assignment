@@ -11,7 +11,15 @@ from datetime import date
 
 from sazon.screening.application.dto import Effect, ExtractionContext, ReplyContext
 from sazon.screening.domain.criteria import ClarificationReason, Criterion
-from sazon.screening.domain.flow import Ask, AskConsent, Clarify, Close, ConfirmRecap, NextAction
+from sazon.screening.domain.flow import (
+    Ask,
+    AskConsent,
+    AskPlatforms,
+    Clarify,
+    Close,
+    ConfirmRecap,
+    NextAction,
+)
 from sazon.screening.domain.outcome import (
     DisqualificationReason,
     EscalationReason,
@@ -125,9 +133,11 @@ ASKS: Mapping[Criterion, str] = {
     Criterion.LOCATION: "which city or neighbourhood they'd work in",
     Criterion.AVAILABILITY: "their availability: full-time, part-time or weekends",
     Criterion.SCHEDULE: "their preferred shifts: morning, afternoon, evening or flexible",
-    Criterion.EXPERIENCE: "how many years of delivery experience they have, and on which apps",
+    Criterion.EXPERIENCE: "how many years of delivery experience they have",
     Criterion.START_DATE: "when they could start",
 }
+
+ASK_PLATFORMS = "which delivery apps they've worked with (e.g. Glovo, Uber Eats, Rappi)"
 
 WHY_CLARIFY: Mapping[ClarificationReason, str] = {
     ClarificationReason.AMBIGUOUS: "the answer wasn't clear",
@@ -215,6 +225,8 @@ def _what_was_asked(action: NextAction) -> str:
             return "whether they agree to us keeping their answers for their application"
         case Ask(criterion=criterion):
             return ASKS[criterion]
+        case AskPlatforms():
+            return ASK_PLATFORMS
         case Clarify(criterion=criterion, reason=reason):
             return f"{ASKS[criterion]}, again, because {WHY_CLARIFY[reason]}"
         case ConfirmRecap():
@@ -232,6 +244,8 @@ def _what_to_do(action: NextAction) -> str:
             )
         case Ask(criterion=criterion):
             return f"ask for {ASKS[criterion]}"
+        case AskPlatforms():
+            return f"ask {ASK_PLATFORMS}"
         case Clarify(criterion=criterion, reason=reason):
             return f"ask again for {ASKS[criterion]}: {WHY_CLARIFY[reason]}"
         case ConfirmRecap():
