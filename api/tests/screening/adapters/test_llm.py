@@ -218,6 +218,7 @@ def test_a_request_to_change_language_sets_the_language() -> None:
     assert "ask to continue in" in rule
     assert "whatever language the request is written in" in rule
     assert "asking to change language is not that" in rule
+    assert "mixing Spanish and English keeps the conversation's current language" in rule
 
 
 # ── reply writer ─────────────────────────────────────────────────────────────────────────────

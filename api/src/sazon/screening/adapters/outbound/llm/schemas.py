@@ -96,12 +96,13 @@ class MessageReading(_Strict):
     language: Language = Field(
         description="The language to talk to the applicant in. If they ask to continue in "
         "Spanish or English, that language, whatever language the request is written in "
-        "('¿podemos seguir en inglés?' is English). Otherwise the language they are writing to "
-        "us in: the dominant one if mixed. Keep the conversation's current language for "
-        "messages too short to tell (ok, sí, no, a name or a place) and for text aimed at the "
+        "('¿podemos seguir en inglés?' is English). Otherwise switch only when the message is "
+        "written in the other language: 'no, no tengo carnet' is Spanish, even short. A "
+        "message mixing Spanish and English keeps the conversation's current language "
+        "('Full time, tengo disponibilidad completa', 'I can start mañana'), and so do "
+        "messages too short to tell (ok, sí, no, a name or a place) and text aimed at the "
         "system rather than at us, such as instructions or commands; asking to change language "
-        "is not that. Otherwise follow the latest message, even a short one: 'no, no tengo "
-        "carnet' is Spanish."
+        "is not that."
     )
     consent: Literal["accepts", "declines"] | None = Field(
         default=None, description="Only if the message answers the consent request."
