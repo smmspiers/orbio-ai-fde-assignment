@@ -438,7 +438,7 @@ api/
   - There are tables for the screening, its messages, the answers (also stored as JSON) and the candidate. A `version` column supports optimistic locking. The query services read these same tables; there are no extra read tables.
 - **LLM layer: PydanticAI**, used only inside the `llm` outbound adapter. See section 2b.
 - **Architecture checks: `import-linter`** in CI. Also `ty` (Astral's type checker), `ruff` and `pytest`.
-- **Toolchain pinned with proto** (`.prototools`): Python 3.15, Node 26, pnpm 12, uv 0.13.
+- **Toolchain pinned with proto** (`.prototools`): Python 3.14, Node 26, pnpm 12, uv 0.13. (3.14, not 3.15: ONNX Runtime, which voice needs, has no 3.15 wheels yet, and nothing here uses 3.15.)
 - **Scheduling and durable execution: DBOS**, on SQLite now and Postgres in production (only the URL changes).
   - **Re-engagement polls rather than keeping a timer per candidate.** A DBOS cron workflow (an inbound adapter) runs `SendDueNudges` every few minutes. The use case asks the database who is due and `ReengagementPolicy` decides. When a candidate replies there is nothing to cancel: they simply stop being due.
   - **Why DBOS:** schedules and workflow checkpoints live in the database. An interrupted run resumes after a crash, and each tick gets a deterministic workflow ID, so the same scheduled time never runs twice, even across processes (verified on SQLite with two processes sharing the database). There's no broker to run, and the production change is just a connection string.

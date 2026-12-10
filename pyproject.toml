@@ -17,7 +17,7 @@ dev = [
 ]
 
 [tool.ruff]
-target-version = "py315"
+target-version = "py314"
 line-length = 100
 src = ["api/src", "api/tests", "api"]
 extend-exclude = ["api/migrations/versions"]
@@ -48,7 +48,7 @@ ignore = [
 "api/seed/**" = ["T201", "S311"] # demo data: a seeded random generator on purpose
 
 [tool.ty.environment]
-python-version = "3.15"
+python-version = "3.14"
 root = ["api/src", "api/tests", "api"]
 
 [tool.ty.src]

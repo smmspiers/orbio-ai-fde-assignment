@@ -5,7 +5,7 @@ Architecture and design decisions: [APPROACH.md](APPROACH.md).
 
 ## Prerequisites
 
-The toolchain is pinned in [`.prototools`](.prototools) (Python 3.15, Node 26, pnpm 12, uv 0.13).
+The toolchain is pinned in [`.prototools`](.prototools) (Python 3.14, Node 26, pnpm 12, uv 0.13).
 With [proto](https://moonrepo.dev/proto) installed:
 
 ```bash

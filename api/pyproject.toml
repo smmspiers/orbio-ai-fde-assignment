@@ -3,7 +3,7 @@ name = "sazon-api"
 version = "0.1.0"
 description = "Grupo Sazón candidate screening agent: backend API (hexagonal + DDD)."
 readme = "README.md"
-requires-python = ">=3.15"
+requires-python = ">=3.14"
 dependencies = [
     "aiosqlite>=0.22.1",
     "alembic>=1.20.1",
