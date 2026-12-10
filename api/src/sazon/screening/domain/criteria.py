@@ -6,16 +6,18 @@ from enum import StrEnum
 class Criterion(StrEnum):
     """A required piece of information. Declaration order is the asking order."""
 
+    LOCATION = "location"
     FULL_NAME = "full_name"
     DRIVERS_LICENCE = "drivers_licence"
-    LOCATION = "location"
     AVAILABILITY = "availability"
     SCHEDULE = "schedule"
     EXPERIENCE = "experience"
     START_DATE = "start_date"
 
 
-# Knockouts come straight after the name, so nobody answers five questions only to be turned away.
+# Where they are comes first: it is a knockout (nobody outside our cities answers six questions
+# only to be turned away), and it settles the country, so Sofía writes and speaks the right
+# Spanish from then on. The licence knockout follows the name.
 ASKING_ORDER: tuple[Criterion, ...] = tuple(Criterion)
 KNOCKOUTS: frozenset[Criterion] = frozenset({Criterion.DRIVERS_LICENCE, Criterion.LOCATION})
 
@@ -24,9 +26,9 @@ class Stage(StrEnum):
     """Where a screening is. Recorded with the outcome, which gives drop-off analytics."""
 
     CONSENT = "consent"
+    LOCATION = "location"
     FULL_NAME = "full_name"
     DRIVERS_LICENCE = "drivers_licence"
-    LOCATION = "location"
     AVAILABILITY = "availability"
     SCHEDULE = "schedule"
     EXPERIENCE = "experience"

@@ -79,6 +79,7 @@ def test_answers_can_arrive_in_any_order() -> None:
 
 def test_no_licence_disqualifies_immediately_at_the_licence_stage() -> None:
     screening = new_screening()
+    screening.record_answer(madrid(), now=NOW)
     screening.record_answer(name(), now=NOW)
     result = screening.record_answer(licence(held=False), now=NOW)
 
@@ -204,6 +205,7 @@ def test_asking_for_a_human_escalates() -> None:
 
 def test_a_message_after_abandonment_resumes_the_screening() -> None:
     screening = new_screening()
+    screening.record_answer(madrid(), now=NOW)
     screening.record_answer(name(), now=NOW)
     screening.abandon(now=NOW)
 

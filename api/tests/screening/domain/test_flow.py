@@ -31,6 +31,8 @@ def test_consent_comes_first() -> None:
 
 def test_asks_the_first_missing_criterion_in_order() -> None:
     screening = new_screening()
+    assert next_action(screening) == Ask(Criterion.LOCATION)
+    screening.record_answer(madrid(), now=NOW)
     assert next_action(screening) == Ask(Criterion.FULL_NAME)
     screening.record_answer(name(), now=NOW)
     assert next_action(screening) == Ask(Criterion.DRIVERS_LICENCE)
@@ -90,7 +92,7 @@ def test_apps_given_with_the_years_are_not_asked_again() -> None:
 def test_earlier_questions_come_before_the_apps() -> None:
     screening = new_screening()
     screening.record_answer(years(2), now=NOW)
-    assert next_action(screening) == Ask(Criterion.FULL_NAME)
+    assert next_action(screening) == Ask(Criterion.LOCATION)
 
 
 def test_the_recap_waits_for_the_apps() -> None:

@@ -477,9 +477,9 @@ Each field keeps its `raw_answer` and a `confidence` so recruiters can see what 
 ## 5. Conversation stages (Phase 1 doc outline)
 
 1. **Greeting + consent.** Introduce the agent, the role, roughly how long screening takes (~3 min), and ask for data-processing consent (GDPR). No consent ⇒ end politely.
-2. **Name.**
-3. **Driver's license** ← knockout question
-4. **City / zone** ← knockout question
+2. **City / zone** ← knockout question. Asked first: it rules out applicants outside our cities before they answer anything else, and it settles the country (below).
+3. **Name.**
+4. **Driver's license** ← knockout question
 5. **Availability → schedule**
 6. **Experience → apps.** Two questions, since a message asks one: years first, then (if they've delivered and didn't already say) which apps. The apps question is asked once; no answer to it still moves on.
 7. **Start date**

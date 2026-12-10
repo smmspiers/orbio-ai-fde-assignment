@@ -139,9 +139,9 @@ export type Stage = typeof Stage[keyof typeof Stage];
 
 export const Stage = {
   consent: 'consent',
+  location: 'location',
   full_name: 'full_name',
   drivers_licence: 'drivers_licence',
-  location: 'location',
   availability: 'availability',
   schedule: 'schedule',
   experience: 'experience',

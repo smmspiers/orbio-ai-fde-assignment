@@ -55,7 +55,7 @@ from sazon.screening.domain.values import (
     Shift,
 )
 from sazon.shared_kernel.language import Language
-from support.screening_builders import NOW, licence, name, new_screening
+from support.screening_builders import NOW, licence, madrid, name, new_screening
 
 pydantic_ai.models.ALLOW_MODEL_REQUESTS = False  # a test that reaches a real provider fails
 
@@ -96,6 +96,7 @@ def outage(_info: AgentInfo) -> ModelResponse:
 
 def conversation(applicant_says: str) -> Screening:
     screening = new_screening()
+    screening.record_answer(madrid(), now=NOW)
     screening.record_answer(name(), now=NOW)
     screening.reply("¿Tienes carnet de conducir?", now=NOW)
     screening.receive(applicant_says, now=NOW)
@@ -246,14 +247,16 @@ def _fields(context: ReplyContext) -> dict[str, Any]:
 
 
 async def test_the_reply_writer_is_told_what_happened_and_what_to_ask() -> None:
-    model = Scripted(text("¡Genial! ¿En qué ciudad o barrio te gustaría trabajar?"))
+    model = Scripted(
+        text("¡Genial! ¿Trabajas a jornada completa, media jornada o fines de semana?")
+    )
     reply = await LlmReplyWriter(model.model).write(reply_context())
 
-    assert reply == "¡Genial! ¿En qué ciudad o barrio te gustaría trabajar?"
+    assert reply == "¡Genial! ¿Trabajas a jornada completa, media jornada o fines de semana?"
     assert "Write in: Spanish" in model.prompt
     assert "Accepted: driver's licence, recorded as: yes" in model.prompt
     assert model.prompt.endswith(
-        "Now, in Spanish: ask for which city or neighbourhood they'd work in"
+        "Now, in Spanish: ask for their availability: full-time, part-time or weekends"
     )
 
 

@@ -22,7 +22,7 @@ async def test_a_conversation_reads_back_in_order(tmp_path: Path) -> None:
     view = await SqlConversationReadModel(sessions).find(screening.id)
 
     assert view is not None
-    assert view.stage is Stage.FULL_NAME  # the builder has consent already
+    assert view.stage is Stage.LOCATION  # the builder has consent already
     assert view.outcome is None
     assert [(m.role, m.text) for m in view.messages] == [
         (Role.AGENT, "Hola, ¿aceptas?"),

@@ -105,7 +105,7 @@ def test_a_message_gets_the_agents_reply_and_the_new_stage(
     assert response.json() == {
         "screeningId": screening_id,
         "reply": "reply[es]: Ask",
-        "stage": "full_name",
+        "stage": "location",
         "outcome": None,
     }
     stored = screening_app.stored(ScreeningId(UUID(screening_id)))
@@ -149,7 +149,7 @@ async def test_the_conversation_so_far_includes_nudges(
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["stage"], body["outcome"], body["language"]) == ("full_name", None, "es")
+    assert (body["stage"], body["outcome"], body["language"]) == ("location", None, "es")
     assert [(m["role"], m["text"]) for m in body["messages"]][1:] == [
         ("applicant", "¡sí!"),
         ("agent", "reply[es]: Ask"),
@@ -242,7 +242,7 @@ def test_a_voice_message_returns_what_was_heard_and_the_reply(
     body = response.json()
     assert body["transcript"] == "Sí, acepto."
     assert body["turn"]["reply"] == "reply[es]: Ask"
-    assert body["turn"]["stage"] == "full_name"
+    assert body["turn"]["stage"] == "location"
 
 
 def test_a_voice_message_with_no_words_is_unprocessable(

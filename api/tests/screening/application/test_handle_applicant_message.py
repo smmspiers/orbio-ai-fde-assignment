@@ -85,7 +85,7 @@ async def test_consent_and_an_answer_in_one_message(
     assert reply == "reply[es]: Ask"
     context = last_reply_context(app)
     assert context.effects == (Accepted(Criterion.FULL_NAME, Confidence.HIGH, corrected=False),)
-    assert context.next_action == Ask(Criterion.DRIVERS_LICENCE)
+    assert context.next_action == Ask(Criterion.LOCATION)  # asked first, still unanswered
 
 
 async def test_answers_wait_for_consent(app: ScreeningApp, screening_id: ScreeningId) -> None:
@@ -147,8 +147,8 @@ async def test_answers_are_applied_in_asking_order(
     )
     effects = last_reply_context(app).effects
     assert [e.criterion for e in effects if isinstance(e, Accepted)] == [
-        Criterion.FULL_NAME,
         Criterion.LOCATION,
+        Criterion.FULL_NAME,
     ]
 
 

@@ -1729,9 +1729,9 @@
         "type": "string",
         "enum": [
           "consent",
+          "location",
           "full_name",
           "drivers_licence",
-          "location",
           "availability",
           "schedule",
           "experience",
