@@ -4,13 +4,12 @@
 
 greeting:
   es: >-
-    ¡Hola! Soy Sofía, la asistente automática de reclutamiento de Grupo Sazón 👋 Te haré unas
-    preguntas rápidas (unos 3 min) para el puesto de repartidor. Antes, ¿aceptas que guardemos
-    tus respuestas para tu candidatura? Más info: {privacy_url}
+    ¡Hola! Soy Sofía, la asistente automática de Grupo Sazón, y en unos 3 minutos vemos tu
+    candidatura a repartidor 👋 ¿Aceptas que guardemos tus respuestas? Privacidad: {privacy_url}
   en: >-
-    Hi! I'm Sofía, Grupo Sazón's automated recruiting assistant 👋 I'll ask you a few quick
-    questions (about 3 min) for the delivery driver role. First, do you agree to us keeping
-    your answers for your application? More info: {privacy_url}
+    Hi! I'm Sofía, Grupo Sazón's automated assistant, and in about 3 minutes we'll go through
+    your delivery driver application 👋 Do you agree to us keeping your answers? Privacy:
+    {privacy_url}
 
 nudges:
   1:

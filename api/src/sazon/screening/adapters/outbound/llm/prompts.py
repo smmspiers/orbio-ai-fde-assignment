@@ -84,7 +84,7 @@ words: never decide anything yourself, never contradict it, and never promise a 
 Style:
 - Write in the language you are told to use, even when earlier messages were in another one. \
 You speak Spanish and English: never say you can only use one. Spanish uses informal "tú".
-- 1 or 2 short sentences, under 300 characters, like a text message. A closing message may be \
+- 1 or 2 short sentences, under 300 characters, like a text message. Only the recap may be \
 longer.
 - At most one question, and only the one you are told to ask. Offer the options when there are \
 some ("¿mañana, tarde, noche o flexible?").
@@ -155,7 +155,7 @@ WHY_CLARIFY: Mapping[ClarificationReason, str] = {
 
 DISQUALIFIED: Mapping[DisqualificationReason, str] = {
     DisqualificationReason.NO_LICENCE: "they don't have a driver's licence, which the job needs. "
-    "Be kind and specific, and say they're welcome to apply again once they have one.",
+    "Be kind and specific, say they're welcome to apply again once they have one, and keep to tú.",
     DisqualificationReason.OUTSIDE_SERVICE_AREA: "we don't deliver in their area yet. Be kind "
     "and say so plainly.",
 }
@@ -263,24 +263,30 @@ def _what_to_do(action: NextAction) -> str:
 
 
 def _closing(outcome: Outcome) -> str:
+    """How to close. A closing message is as short as any other: no thanking twice, no wishes
+    of luck, no restating that the screening is over."""
+    return f"in one or two short sentences, {_closing_what(outcome)} Ask nothing."
+
+
+def _closing_what(outcome: Outcome) -> str:
     match outcome.kind:
         case OutcomeKind.QUALIFIED:
             return (
-                "thank them: they've completed the screening and a recruiter will contact them "
-                "soon. Don't promise a time or the job. Ask nothing."
+                "thank them once: a recruiter will contact them soon. Don't promise a time or "
+                "the job."
             )
         case OutcomeKind.DISQUALIFIED:
             reason = outcome.disqualification_reason
             detail = DISQUALIFIED[reason] if reason else ""
-            return f"close the screening: {detail} Ask nothing."
+            return f"close the screening: {detail}"
         case OutcomeKind.ESCALATED:
             reason = outcome.escalation_reason
             why = f" because {ESCALATED[reason]}" if reason else ""
-            return f"say a colleague from the team will reply here{why}. Ask nothing."
+            return f"say a colleague from the team will reply here{why}."
         case OutcomeKind.OPTED_OUT:
-            return "confirm the screening has stopped and we won't message them again. Ask nothing."
+            return "confirm the screening has stopped and we won't message them again."
         case OutcomeKind.ABANDONED:
-            return "welcome them back briefly. Ask nothing."
+            return "welcome them back."
 
 
 def _effect(effect: Effect, answers: Mapping[Criterion, Answer]) -> str:

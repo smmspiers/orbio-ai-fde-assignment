@@ -10,12 +10,11 @@ from sazon.screening.adapters.outbound.llm.prompts import LABELS, REPLY_INSTRUCT
 from sazon.screening.adapters.outbound.llm.running import run
 from sazon.screening.application.dto import ReplyContext
 from sazon.screening.domain.criteria import Criterion
-from sazon.screening.domain.flow import Close, ConfirmRecap
+from sazon.screening.domain.flow import ConfirmRecap
 from sazon.shared_kernel.language import Language
 
-MAX_CHARS = 320  # the process design asks for under ~300 characters
+MAX_CHARS = 320  # the process design asks for under ~300 characters, closing messages too
 MAX_CHARS_RECAP = 280  # one sentence that sums up every answer
-MAX_CHARS_CLOSE = 900  # a closing message may explain more
 SYSTEM_NAME = re.compile(r"\b[a-z]+(?:_[a-z]+)+\b")  # start_date, full_time: never for applicants
 # The prompt's English labels ("start date"), copied into a reply in another language. Not "name":
 # too short to tell from an applicant's own words.
@@ -51,13 +50,7 @@ def check_reply(ctx: RunContext[ReplyContext], reply: str) -> str:
     if not reply:
         msg = "The reply is empty."
         raise ModelRetry(msg)
-    match ctx.deps.next_action:
-        case ConfirmRecap():
-            limit = MAX_CHARS_RECAP
-        case Close():
-            limit = MAX_CHARS_CLOSE
-        case _:
-            limit = MAX_CHARS
+    limit = MAX_CHARS_RECAP if isinstance(ctx.deps.next_action, ConfirmRecap) else MAX_CHARS
     if len(reply) > limit:
         msg = f"The reply is {len(reply)} characters; keep it under {limit}."
         raise ModelRetry(msg)

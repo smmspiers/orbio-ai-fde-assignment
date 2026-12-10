@@ -190,6 +190,8 @@ def test_the_greeting_discloses_the_ai_and_asks_for_consent(
     assert "Sofía" in greeting
     assert ("automática" if language is Language.SPANISH else "automated") in greeting
     assert greeting.endswith("https://example.test/privacy")
+    assert greeting.count("?") == 1  # the consent question, and nothing else to answer
+    assert len(greeting.removesuffix("https://example.test/privacy")) < 250
 
 
 def test_there_is_a_nudge_for_each_number_the_policy_uses(

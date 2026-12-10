@@ -42,7 +42,7 @@ from sazon.screening.application.dto import (
 )
 from sazon.screening.application.errors import AgentUnavailable
 from sazon.screening.domain.criteria import ClarificationReason, Criterion
-from sazon.screening.domain.flow import ConfirmRecap
+from sazon.screening.domain.flow import ConfirmRecap, next_action
 from sazon.screening.domain.screening import Accepted, ClarificationNeeded, Screening
 from sazon.screening.domain.values import Answer, Confidence, SchedulePreference, Shift
 from sazon.shared_kernel.language import Language
@@ -308,6 +308,18 @@ async def test_a_long_or_listed_recap_is_sent_back(bad: str) -> None:
     context = reply_context(next_action=ConfirmRecap())
     assert await LlmReplyWriter(model.model).write(context) == SHORT_RECAP
     assert len(model.requests) == 2
+
+
+async def test_a_long_closing_message_is_sent_back() -> None:
+    disqualified = new_screening()
+    disqualified.record_answer(licence(held=False), now=NOW)
+    context = reply_context(next_action=next_action(disqualified))
+    long = "Gracias por contestarme, Marta. " * 12
+    short = "Para este puesto hace falta carnet; cuando lo tengas, vuelve a escribirnos."
+    model = Scripted(text(long), text(short))
+
+    assert await LlmReplyWriter(model.model).write(context) == short
+    assert "in one or two short sentences" in model.prompt
 
 
 async def test_the_recap_is_asked_for_as_one_natural_sentence() -> None:
