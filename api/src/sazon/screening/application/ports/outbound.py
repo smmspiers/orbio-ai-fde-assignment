@@ -14,6 +14,7 @@ from sazon.screening.application.dto import (
     ExtractionContext,
     QualifiedApplicant,
     ReplyContext,
+    Voice,
 )
 from sazon.screening.application.queries.views import (
     ConversationView,
@@ -168,4 +169,20 @@ class ScreeningStatsReadModel(Protocol):
     async def counts(self, period: StatsPeriod) -> ScreeningCounts:
         """Counts over screenings started in ``period``, erased ones included: erasure keeps
         the outcome, stage and timings, which identify no one."""
+        ...
+
+
+# ── speech ─────────────────────────────────────────────────────────────────────────────────
+
+
+class SpeechToText(Protocol):
+    async def transcribe(self, wav: bytes) -> str:
+        """The words in a mono 16-bit WAV (8 to 48 kHz), punctuated; "" for silence. Raises
+        ``UnreadableAudio`` for any other format, or a recording that's too long."""
+        ...
+
+
+class TextToSpeech(Protocol):
+    async def speak(self, text: str, voice: Voice) -> bytes:
+        """The text read aloud, as a WAV."""
         ...

@@ -28,3 +28,6 @@ api/evals/results/
 .DS_Store
 .idea/
 .vscode/
+
+# Speech models (pnpm models:fetch): large, downloaded, never committed.
+/models/

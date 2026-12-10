@@ -38,6 +38,14 @@ To try the recruiter dashboard with realistic data, add the demo screenings and 
 pnpm seed
 ```
 
+Voice is optional. To let applicants speak their answers and listen to Sofía's, download the speech models (about 900 MB, once; they go in `models/`, which git ignores):
+
+```bash
+pnpm models:fetch
+```
+
+The API turns voice on when it finds them. A mic button appears in the chat and each of Sofía's messages gets a Listen button. Set `SAZON_VOICE=false` to keep the models out of memory.
+
 ## Develop
 
 Run the API (http://localhost:8000) and the web app (http://localhost:5173) together:

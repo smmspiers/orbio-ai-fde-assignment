@@ -234,7 +234,8 @@ It enforces these invariants:
 
 | Direction | Port | Implemented by |
 |---|---|---|
-| Inbound | `StartScreening`, `HandleApplicantMessage`, `SendDueNudges`, `EraseApplicantData` | FastAPI routes, scheduler job, voice webhook |
+| Inbound | `StartScreening`, `HandleApplicantMessage`, `SendDueNudges`, `EraseApplicantData` | FastAPI routes, scheduler job |
+| Inbound | `HandleSpokenMessage` (audio → transcript → `HandleApplicantMessage`), `SpeakAgentMessage` | FastAPI routes (section 6, voice) |
 | Outbound | `ScreeningRepository` (each call its own transaction), `UnitOfWork` (only for the two writes that span the Screening and the Candidate: qualifying and erasure) | SQLModel adapter (+ in-memory fakes for tests) |
 | Outbound | `CandidatePipeline`: `submit(QualifiedApplicant)` | Translation adapter → Recruitment's `CreateCandidate` inbound port |
 | Outbound | Read models: `ScreeningStatsReadModel`, behind the `GetScreeningStats` query service (analytics) | SQL adapter in `read_model/` (section 3.6) |
@@ -245,6 +246,7 @@ It enforces these invariants:
 | Outbound | `Clock`, `IdGenerator` | System clock, UUID generator |
 | Outbound | `MessageTemplates`: greeting, nudges, "please send that again" | Fixed wording, not generated: the greeting carries the AI disclosure and consent request, and WhatsApp needs pre-approved templates for nudges |
 | Outbound | `ApplicantMessenger`: `send(screening_id, text)` for unprompted messages (nudges) | No-op on the web chat (the transcript is the delivery); WhatsApp Business API later |
+| Outbound | `SpeechToText`: `transcribe(wav) -> str`; `TextToSpeech`: `speak(text, Voice) -> wav` | Parakeet and Piper on ONNX Runtime, in-process (section 6); optional, so `None` when the models aren't installed |
 
 **How the LLM fits in without breaking the hexagon:**
 - The two LLM adapters are ordinary outbound adapters: they take a read-only context and return data. They have no database access, no business rules and no way to change state.
@@ -439,6 +441,7 @@ api/
 - **LLM layer: PydanticAI**, used only inside the `llm` outbound adapter. See section 2b.
 - **Architecture checks: `import-linter`** in CI. Also `ty` (Astral's type checker), `ruff` and `pytest`.
 - **Toolchain pinned with proto** (`.prototools`): Python 3.14, Node 26, pnpm 12, uv 0.13. (3.14, not 3.15: ONNX Runtime, which voice needs, has no 3.15 wheels yet, and nothing here uses 3.15.)
+- **Speech: ONNX Runtime**, in the `speech` outbound adapter: Parakeet TDT 0.6B v3 via `onnx-asr`, Piper via `piper-tts`. See section 6.
 - **Scheduling and durable execution: DBOS**, on SQLite now and Postgres in production (only the URL changes).
   - **Re-engagement polls rather than keeping a timer per candidate.** A DBOS cron workflow (an inbound adapter) runs `SendDueNudges` every few minutes. The use case asks the database who is due and `ReengagementPolicy` decides. When a candidate replies there is nothing to cancel: they simply stop being due.
   - **Why DBOS:** schedules and workflow checkpoints live in the database. An interrupted run resumes after a crash, and each tick gets a deterministic workflow ID, so the same scheduled time never runs twice, even across processes (verified on SQLite with two processes sharing the database). There's no broker to run, and the production change is just a connection string.
@@ -499,8 +502,36 @@ Recommended order, by value to the client and how well each fits the architectur
 2. **Tests + evals.** Unit tests for the validators and state machine, plus a scenario simulator in which an LLM plays personas (no license, out of area, goes silent, Spanglish, troll). This also strengthens the 40% technical score.
 3. **Re-engagement + analytics.** Directly targets the "60% don't answer" problem. Show completion rate, drop-off by stage and average duration on the dashboard.
 4. **Guardrails.** Mostly covered by the "code decides" design. Add injection and abuse handling plus PII notes.
-5. **Voice (the "Great" tier).** Do this last. A channel-agnostic core means voice is mostly adapter work, using ElevenLabs Conversational AI with a custom LLM pointed at our endpoint, or browser speech-to-text and text-to-speech.
+5. **Voice (the "Great" tier).** Built last, as adapter work only (below).
 6. *Design-only (cheap, good for the presentation):* ATS API spec, deployment and scaling to 10K/week.
+
+### Voice: speech in and out, on our own servers
+
+Applicants can answer by voice and listen to Sofía. Many delivery riders would rather talk than type, especially on a phone with gloves on or in a second language.
+
+**Speech is only a way in and out; the conversation doesn't change.** A voice message is transcribed and the transcript goes through `HandleApplicantMessage` like a typed message: same extraction, same rules, same reply. Two use cases and two ports carry it:
+- `HandleSpokenMessage`: `SpeechToText` turns the WAV into text, then it calls `HandleApplicantMessage` with the message marked `spoken`. The extraction prompt is then told that names, apps and places may be misheard ("Lobo" for Glovo), to read a near-sound-alike as what was meant and to mark that answer unsure. The applicant sees the transcript in the chat, and the recap lists only what was recorded, so a mishearing is caught before it reaches a recruiter.
+- `SpeakAgentMessage`: one of Sofía's messages, read aloud by `TextToSpeech`. Only the agent's own messages, picked by position in the transcript, so the endpoint can't be made to say anything else. Spanish applicants hear the voice of the screening's country (Mexico or Spain; Spain until it is known), English applicants a British voice. Links and emoji are left out of the speech.
+
+**Why models on our servers, not the browser's or a cloud API.** The browser's own speech recognition varies by browser (Chrome sends audio to Google; Firefox has none), so accuracy and where the audio goes would depend on the applicant's phone. A cloud speech API is a fine production option, but it means another processor of applicants' voices (personal data under GDPR and Mexico's LFPDPPP) and another contract. Open models on ONNX Runtime run on a CPU in the API process, cost nothing per minute, and keep the audio with us. The ports make this a deployment choice: a cloud adapter would be one more class.
+
+**Speech to text: NVIDIA Parakeet TDT 0.6B v3** (int8 ONNX export, through `onnx-asr`). It covers Spanish, English and 23 other European languages, detects the language of each message, so Spanglish works, and returns punctuated text. Whisper was the alternative; Parakeet is smaller and much faster on a CPU, and the measurements below were good enough not to look further. Measured here on short answers spoken by the macOS voices (Spain, Mexico, UK), on a laptop CPU:
+
+| Clips | Word error rate | Typical misses |
+|---|---|---|
+| Spain (6) | 4% | "Lobo" for Glovo |
+| Mexico (4) | 9% | "Narbarte" for Narvarte, "Planeta" for "La neta" |
+| Spanglish (2) | 6% | "licencia" for "license" (same meaning) |
+| English (3) | 32% | Mostly one robotic voice: "three days within the room" for "three years with Deliveroo" |
+
+About 55 ms to transcribe a 3-second clip, after a 0.4 s load at startup. These are synthetic voices on a handful of clips, enough to choose a model, not to promise an accuracy figure: before going live, record real applicants (with consent) and add their misheard answers to the eval.
+
+**Text to speech: Piper** (ONNX) voices for Spain, Mexico and British English. It speaks an 8-second message in about 0.2 s on the same CPU.
+
+
+**Licences.** Parakeet is CC-BY-4.0; the voices are CC-BY-3.0 (Spain), Apache-2.0 (Mexico) and public domain (UK). All allow commercial use with attribution. **The `piper-tts` package is GPL-3.0** (it bundles espeak-ng). Running it as a service is fine, but before we hand the code to a client to run themselves, legal should look at it. The alternative is a permissively licensed engine or a hosted voice behind the same `TextToSpeech` port.
+
+**At scale.** Both models load once at startup and stay in memory. Inference is CPU-bound, so it runs in worker threads, keeping the event loop free for other conversations. Overlapping requests run in parallel without a lock: ONNX Runtime sessions support concurrent runs, and Piper locks its one global (espeak-ng) itself. Eight overlapping transcriptions gave the same text as eight in turn, in 60% of the time. At 10K conversations a week, even if everyone spoke, that is a few seconds of CPU a minute. Past that, speech moves to its own service (it scales on audio minutes, not requests, and could use a GPU), with the adapters calling it over HTTP. **On WhatsApp**, voice notes arrive as Ogg/Opus files: the webhook converts them to WAV and calls the same `HandleSpokenMessage`.
 
 ## 7. Scaling story (10K/week ≈ 1 conversation/min on average, with bursts)
 

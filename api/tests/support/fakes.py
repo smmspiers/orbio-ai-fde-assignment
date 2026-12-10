@@ -13,6 +13,7 @@ from sazon.screening.application.dto import (
     ExtractionContext,
     QualifiedApplicant,
     ReplyContext,
+    Voice,
 )
 from sazon.screening.application.errors import (
     AgentUnavailable,
@@ -240,3 +241,22 @@ class InMemoryConversations:
                 for m in screening.transcript
             ),
         )
+
+
+class FakeSpeechToText:
+    """Hears whatever the test says was said; records the audio it was given."""
+
+    def __init__(self, heard: str = "") -> None:
+        self.heard = heard
+        self.audio: list[bytes] = []
+
+    async def transcribe(self, wav: bytes) -> str:
+        self.audio.append(wav)
+        return self.heard
+
+
+class FakeTextToSpeech:
+    """'Speaks' by returning the text and voice as bytes, so tests can see what was read."""
+
+    async def speak(self, text: str, voice: Voice) -> bytes:
+        return f"{voice.language}/{voice.country}: {text}".encode()

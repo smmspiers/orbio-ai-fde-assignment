@@ -6,6 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 from uuid import UUID
 
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -14,13 +15,16 @@ from sazon.main import create_app
 from sazon.platform.settings import Settings
 from sazon.screening.adapters.inbound.http import (
     MAX_MESSAGE_CHARS,
+    MAX_VOICE_BYTES,
     ScreeningUseCases,
     router,
+    voice_router,
 )
 from sazon.screening.application.dto import AgentReplyResult, ApplicantMessage
 from sazon.screening.application.errors import ConcurrentUpdate
 from sazon.screening.domain.screening import ERASED_TEXT
 from sazon.shared_kernel.ids import ScreeningId
+from support.audio import wav
 from support.screening_app import ScreeningApp, extraction, qualify
 
 
@@ -32,6 +36,7 @@ def screening_app() -> ScreeningApp:
 def chat_api(screening: ScreeningUseCases) -> TestClient:
     app = FastAPI()
     app.include_router(router, prefix="/api")
+    app.include_router(voice_router, prefix="/api")
     app.state.screening = screening
     return TestClient(app)
 
@@ -42,6 +47,8 @@ def wired(screening_app: ScreeningApp) -> ScreeningUseCases:
         handle_message=screening_app.handle,
         erase=screening_app.erase,
         conversation=screening_app.conversation,
+        spoken_message=screening_app.spoken_message,
+        speak=screening_app.speak,
     )
 
 
@@ -205,7 +212,80 @@ def test_the_app_publishes_the_chat_api_in_its_schema(tmp_path: Path) -> None:
         "getConversation",
         "sendApplicantMessage",
         "eraseApplicantData",
+        "sendVoiceMessage",
+        "getMessageSpeech",
+        "getVoiceSupport",
     } <= operations
+
+
+# ── voice ────────────────────────────────────────────────────────────────────────────────────
+
+
+def send_voice(client: TestClient, screening_id: str, audio: bytes) -> httpx2.Response:
+    return client.post(
+        f"/api/screenings/{screening_id}/voice-messages",
+        content=audio,
+        headers={"Content-Type": "audio/wav"},
+    )
+
+
+def test_a_voice_message_returns_what_was_heard_and_the_reply(
+    client: TestClient, screening_app: ScreeningApp
+) -> None:
+    screening_id = start(client)
+    screening_app.speech_to_text.heard = "Sí, acepto."
+    screening_app.extractor.next = extraction(gives_consent=True)
+
+    response = send_voice(client, screening_id, wav())
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["transcript"] == "Sí, acepto."
+    assert body["turn"]["reply"] == "reply[es]: Ask"
+    assert body["turn"]["stage"] == "full_name"
+
+
+def test_a_voice_message_with_no_words_is_unprocessable(
+    client: TestClient, screening_app: ScreeningApp
+) -> None:
+    screening_app.speech_to_text.heard = ""
+    response = send_voice(client, start(client), wav())
+    assert response.status_code == 422
+    assert response.json()["detail"] == "no words heard"
+
+
+def test_an_overlong_voice_message_is_refused(client: TestClient) -> None:
+    response = send_voice(client, start(client), bytes(MAX_VOICE_BYTES + 1))
+    assert response.status_code == 413
+
+
+def test_an_agent_message_can_be_listened_to(client: TestClient) -> None:
+    screening_id = start(client)
+    response = client.get(f"/api/screenings/{screening_id}/messages/0/speech")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    assert response.content.startswith(b"es/None: ")
+
+
+def test_an_applicants_message_cannot_be_listened_to(
+    client: TestClient, screening_app: ScreeningApp
+) -> None:
+    screening_id = start(client)
+    screening_app.extractor.next = extraction(gives_consent=True)
+    client.post(f"/api/screenings/{screening_id}/messages", json={"text": "sí"})
+    assert client.get(f"/api/screenings/{screening_id}/messages/1/speech").status_code == 404
+
+
+def test_voice_support_follows_what_is_installed(screening_app: ScreeningApp) -> None:
+    with chat_api(wired(screening_app)) as client:
+        assert client.get("/api/voice").json() == {"speechToText": True, "textToSpeech": True}
+    without = replace(wired(screening_app), spoken_message=None, speak=None)
+    with chat_api(without) as client:
+        assert client.get("/api/voice").json() == {"speechToText": False, "textToSpeech": False}
+        screening_id = start(client)
+        assert send_voice(client, screening_id, wav()).status_code == 503
+        speech = client.get(f"/api/screenings/{screening_id}/messages/0/speech")
+        assert speech.status_code == 503
 
 
 def test_without_an_llm_key_the_chat_says_so(

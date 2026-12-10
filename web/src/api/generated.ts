@@ -292,8 +292,24 @@ export interface ScreeningTurn {
   outcome: OutcomeKind | null;
 }
 
+/**
+ * A voice message's turn: what was heard, and the agent's reply.
+ */
+export interface SpokenTurn {
+  /** The applicant's words as heard; shown in the chat. */
+  transcript: string;
+  turn: ScreeningTurn;
+}
+
 export interface StartScreeningBody {
   language?: Language;
+}
+
+export interface VoiceSupport {
+  /** Voice messages can be sent. */
+  speechToText: boolean;
+  /** The agent's messages can be listened to. */
+  textToSpeech: boolean;
 }
 
 export type GetScreeningStatsParams = {
@@ -845,6 +861,288 @@ export const useSendApplicantMessage = <TError = void | HTTPValidationError,
       return useMutation(getSendApplicantMessageMutationOptions(options), queryClient);
     }
 
+export type sendVoiceMessageResponse200 = {
+  data: SpokenTurn
+  status: 200
+}
+
+export type sendVoiceMessageResponse404 = {
+  data: void
+  status: 404
+}
+
+export type sendVoiceMessageResponse409 = {
+  data: void
+  status: 409
+}
+
+export type sendVoiceMessageResponse413 = {
+  data: void
+  status: 413
+}
+
+export type sendVoiceMessageResponse422 = {
+  data: void
+  status: 422
+}
+
+export type sendVoiceMessageResponse503 = {
+  data: void
+  status: 503
+}
+
+export type sendVoiceMessageResponseSuccess = (sendVoiceMessageResponse200) & {
+  headers: Headers;
+};
+export type sendVoiceMessageResponseError = (sendVoiceMessageResponse404 | sendVoiceMessageResponse409 | sendVoiceMessageResponse413 | sendVoiceMessageResponse422 | sendVoiceMessageResponse503) & {
+  headers: Headers;
+};
+
+export type sendVoiceMessageResponse = (sendVoiceMessageResponseSuccess | sendVoiceMessageResponseError)
+
+export const getSendVoiceMessageUrl = (screeningId: string,) => {
+
+
+
+
+  return `/api/screenings/${screeningId}/voice-messages`
+}
+
+/**
+ * A voice message in (a mono 16-bit WAV, 8 to 48 kHz; the chat sends 16 kHz); what was
+ * heard and the agent's reply out.
+ * @summary Send Voice Message
+ */
+export const sendVoiceMessage = async (screeningId: string,
+    sendVoiceMessageBody: Blob, options?: RequestInit): Promise<sendVoiceMessageResponse> => {
+
+  const res = await fetch(getSendVoiceMessageUrl(screeningId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'audio/wav' }, options?.headers),
+    body: sendVoiceMessageBody
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: sendVoiceMessageResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as sendVoiceMessageResponse
+}
+
+
+
+
+
+export const getSendVoiceMessageMutationKey = () => ['sendVoiceMessage'] as const;
+
+export const getSendVoiceMessageMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendVoiceMessage>>, TError,SendVoiceMessageMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof sendVoiceMessage>>, TError,SendVoiceMessageMutationVariables, TContext> => {
+
+const mutationKey = getSendVoiceMessageMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendVoiceMessage>>, SendVoiceMessageMutationVariables> = (props) => {
+          const {screeningId,data} = props ?? {};
+
+          return  sendVoiceMessage(screeningId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendVoiceMessageMutationResult = NonNullable<Awaited<ReturnType<typeof sendVoiceMessage>>>
+    export type SendVoiceMessageMutationBody = Blob
+    export type SendVoiceMessageMutationError = void
+    export type SendVoiceMessageMutationVariables = {screeningId: string;data: Blob}
+
+    /**
+ * A voice message in (a mono 16-bit WAV, 8 to 48 kHz; the chat sends 16 kHz); what was
+ * heard and the agent's reply out.
+ * @summary Send Voice Message
+ */
+export const useSendVoiceMessage = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendVoiceMessage>>, TError,SendVoiceMessageMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendVoiceMessage>>,
+        TError,
+        SendVoiceMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendVoiceMessageMutationOptions(options), queryClient);
+    }
+
+export type getMessageSpeechResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getMessageSpeechResponse404 = {
+  data: void
+  status: 404
+}
+
+export type getMessageSpeechResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+
+export type getMessageSpeechResponse503 = {
+  data: void
+  status: 503
+}
+
+export type getMessageSpeechResponseSuccess = (getMessageSpeechResponse200) & {
+  headers: Headers;
+};
+export type getMessageSpeechResponseError = (getMessageSpeechResponse404 | getMessageSpeechResponse422 | getMessageSpeechResponse503) & {
+  headers: Headers;
+};
+
+export type getMessageSpeechResponse = (getMessageSpeechResponseSuccess | getMessageSpeechResponseError)
+
+export const getGetMessageSpeechUrl = (screeningId: string,
+    position: number,) => {
+
+
+
+
+  return `/api/screenings/${screeningId}/messages/${position}/speech`
+}
+
+/**
+ * One of the agent's messages read aloud, by its position in the conversation.
+ * @summary Get Message Speech
+ */
+export const getMessageSpeech = async (screeningId: string,
+    position: number, options?: RequestInit): Promise<getMessageSpeechResponse> => {
+
+  const res = await fetch(getGetMessageSpeechUrl(screeningId,position),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getMessageSpeechResponse['data'] = body as getMessageSpeechResponse['data']
+  return { data, status: res.status, headers: res.headers } as getMessageSpeechResponse
+}
+
+
+
+
+
+export const getGetMessageSpeechQueryKey = (screeningId: string,
+    position: number,) => {
+    return [
+    `/api/screenings/${screeningId}/messages/${position}/speech`
+    ] as const;
+    }
+
+
+export const getGetMessageSpeechQueryOptions = <TData = Awaited<ReturnType<typeof getMessageSpeech>>, TError = void | HTTPValidationError>(screeningId: string,
+    position: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMessageSpeech>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMessageSpeechQueryKey(screeningId,position);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMessageSpeech>>> = ({ signal }) => getMessageSpeech(screeningId,position, { ...(signal ? { signal } : {}), ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: screeningId !== null && screeningId !== undefined && position !== null && position !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMessageSpeech>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMessageSpeechQueryResult = NonNullable<Awaited<ReturnType<typeof getMessageSpeech>>>
+export type GetMessageSpeechQueryError = void | HTTPValidationError
+
+
+/**
+ * One of the agent's messages read aloud, by its position in the conversation.
+ * @summary Get Message Speech
+ */
+export function useGetMessageSpeech<TData = Awaited<ReturnType<typeof getMessageSpeech>>, TError = void | HTTPValidationError>(
+ screeningId: string,
+    position: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMessageSpeech>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMessageSpeech>>,
+          TError,
+          Awaited<ReturnType<typeof getMessageSpeech>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * One of the agent's messages read aloud, by its position in the conversation.
+ * @summary Get Message Speech
+ */
+export function useGetMessageSpeech<TData = Awaited<ReturnType<typeof getMessageSpeech>>, TError = void | HTTPValidationError>(
+ screeningId: string,
+    position: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMessageSpeech>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMessageSpeech>>,
+          TError,
+          Awaited<ReturnType<typeof getMessageSpeech>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * One of the agent's messages read aloud, by its position in the conversation.
+ * @summary Get Message Speech
+ */
+export function useGetMessageSpeech<TData = Awaited<ReturnType<typeof getMessageSpeech>>, TError = void | HTTPValidationError>(
+ screeningId: string,
+    position: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMessageSpeech>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * One of the agent's messages read aloud, by its position in the conversation.
+ * @summary Get Message Speech
+ */
+export function useGetMessageSpeech<TData = Awaited<ReturnType<typeof getMessageSpeech>>, TError = void | HTTPValidationError>(
+ screeningId: string,
+    position: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMessageSpeech>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMessageSpeechQueryOptions(screeningId,position,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export type eraseApplicantDataResponse204 = {
   data: void
   status: 204
@@ -1092,6 +1390,139 @@ export function useGetScreeningStats<TData = Awaited<ReturnType<typeof getScreen
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetScreeningStatsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getVoiceSupportResponse200 = {
+  data: VoiceSupport
+  status: 200
+}
+
+export type getVoiceSupportResponseSuccess = (getVoiceSupportResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getVoiceSupportResponse = (getVoiceSupportResponseSuccess)
+
+export const getGetVoiceSupportUrl = () => {
+
+
+
+
+  return `/api/voice`
+}
+
+/**
+ * Whether the chat can offer voice: the speech models are optional (pnpm models:fetch).
+ * @summary Get Voice Support
+ */
+export const getVoiceSupport = async ( options?: RequestInit): Promise<getVoiceSupportResponse> => {
+
+  const res = await fetch(getGetVoiceSupportUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getVoiceSupportResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getVoiceSupportResponse
+}
+
+
+
+
+
+export const getGetVoiceSupportQueryKey = () => {
+    return [
+    `/api/voice`
+    ] as const;
+    }
+
+
+export const getGetVoiceSupportQueryOptions = <TData = Awaited<ReturnType<typeof getVoiceSupport>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoiceSupport>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVoiceSupportQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVoiceSupport>>> = ({ signal }) => getVoiceSupport({ ...(signal ? { signal } : {}), ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVoiceSupport>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVoiceSupportQueryResult = NonNullable<Awaited<ReturnType<typeof getVoiceSupport>>>
+export type GetVoiceSupportQueryError = unknown
+
+
+/**
+ * Whether the chat can offer voice: the speech models are optional (pnpm models:fetch).
+ * @summary Get Voice Support
+ */
+export function useGetVoiceSupport<TData = Awaited<ReturnType<typeof getVoiceSupport>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoiceSupport>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVoiceSupport>>,
+          TError,
+          Awaited<ReturnType<typeof getVoiceSupport>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Whether the chat can offer voice: the speech models are optional (pnpm models:fetch).
+ * @summary Get Voice Support
+ */
+export function useGetVoiceSupport<TData = Awaited<ReturnType<typeof getVoiceSupport>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoiceSupport>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVoiceSupport>>,
+          TError,
+          Awaited<ReturnType<typeof getVoiceSupport>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Whether the chat can offer voice: the speech models are optional (pnpm models:fetch).
+ * @summary Get Voice Support
+ */
+export function useGetVoiceSupport<TData = Awaited<ReturnType<typeof getVoiceSupport>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoiceSupport>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Whether the chat can offer voice: the speech models are optional (pnpm models:fetch).
+ * @summary Get Voice Support
+ */
+export function useGetVoiceSupport<TData = Awaited<ReturnType<typeof getVoiceSupport>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoiceSupport>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVoiceSupportQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

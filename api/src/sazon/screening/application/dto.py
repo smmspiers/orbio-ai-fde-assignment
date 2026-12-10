@@ -20,6 +20,7 @@ from sazon.screening.domain.values import (
     Availability,
     AvailabilityOption,
     Confidence,
+    Country,
     DeliveryExperience,
     FullName,
     Location,
@@ -42,6 +43,32 @@ class StartScreeningRequest:
 class ApplicantMessage:
     screening_id: ScreeningId
     text: str
+    spoken: bool = False  # transcribed from a voice message, so words may be misheard
+
+
+@dataclass(frozen=True, slots=True)
+class SpokenMessage:
+    """A voice message: a mono 16-bit PCM WAV (the web chat records it at 16 kHz)."""
+
+    screening_id: ScreeningId
+    wav: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Voice:
+    """Who Sofía sounds like: Spanish from Spain or Mexico (by the applicant's location), or
+    English."""
+
+    language: Language
+    country: Country | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SpeechRequest:
+    """One of the agent's messages, by its position in the transcript."""
+
+    screening_id: ScreeningId
+    position: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +79,15 @@ class AgentReplyResult:
     reply: str
     stage: Stage
     outcome: OutcomeKind | None
+
+
+@dataclass(frozen=True, slots=True)
+class SpokenReplyResult:
+    """A voice turn: what we heard (shown to the applicant, so they can correct it), and the
+    agent's reply."""
+
+    transcript: str
+    turn: AgentReplyResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,9 +186,12 @@ class ExtractionContext:
     recent_messages: tuple[Message, ...]
     language: Language
     today: date  # to resolve "en dos semanas" to a date
+    spoken: bool = False  # a transcript of speech: names may be misheard
 
     @classmethod
-    def of(cls, screening: Screening, applicant_message: str, *, today: date) -> ExtractionContext:
+    def of(
+        cls, screening: Screening, applicant_message: str, *, today: date, spoken: bool = False
+    ) -> ExtractionContext:
         return cls(
             screening_id=screening.id,
             applicant_message=applicant_message,
@@ -161,6 +200,7 @@ class ExtractionContext:
             recent_messages=tuple(screening.transcript[-RECENT_MESSAGES:]),
             language=screening.language,
             today=today,
+            spoken=spoken,
         )
 
 
@@ -197,6 +237,7 @@ class ReplyContext:
     faq_answer: str | None  # None with a question: say it's passed to the recruiter
     recent_messages: tuple[Message, ...]
     language: Language
+    spoken: bool = False  # their message was a voice message: names may be misspelled
 
     @classmethod
     def of(
@@ -206,6 +247,7 @@ class ReplyContext:
         *,
         question: str | None = None,
         faq_answer: str | None = None,
+        spoken: bool = False,
     ) -> ReplyContext:
         return cls(
             screening_id=screening.id,
@@ -216,6 +258,7 @@ class ReplyContext:
             faq_answer=faq_answer,
             recent_messages=tuple(screening.transcript[-RECENT_MESSAGES:]),
             language=screening.language,
+            spoken=spoken,
         )
 
 

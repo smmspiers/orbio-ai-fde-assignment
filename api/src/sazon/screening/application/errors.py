@@ -21,5 +21,17 @@ class ConcurrentUpdate(ApplicationError):
         self.screening_id = screening_id
 
 
+class UnreadableAudio(ApplicationError):
+    """A voice message that isn't a mono 16-bit WAV at 8 to 48 kHz, or is too long."""
+
+
+class NothingHeard(ApplicationError):
+    """A voice message with no words in it: silence, or noise."""
+
+
+class NotAnAgentMessage(ApplicationError):
+    """Asked to speak a transcript position that doesn't exist or isn't the agent's."""
+
+
 class AgentUnavailable(ApplicationError):
     """The LLM could not produce a turn (outage, timeout, retries exhausted)."""

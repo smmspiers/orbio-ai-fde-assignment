@@ -25,7 +25,9 @@ from sazon.screening.application.ports.inbound import (
     EraseApplicantDataPort,
     GetConversationPort,
     HandleApplicantMessagePort,
+    HandleSpokenMessagePort,
     SendDueNudgesPort,
+    SpeakAgentMessagePort,
     StartScreeningPort,
 )
 from sazon.screening.application.queries.get_conversation import GetConversation
@@ -33,7 +35,9 @@ from sazon.screening.application.use_cases.erase_applicant_data import EraseAppl
 from sazon.screening.application.use_cases.handle_applicant_message import (
     HandleApplicantMessage,
 )
+from sazon.screening.application.use_cases.handle_spoken_message import HandleSpokenMessage
 from sazon.screening.application.use_cases.send_due_nudges import SendDueNudges
+from sazon.screening.application.use_cases.speak_agent_message import SpeakAgentMessage
 from sazon.screening.application.use_cases.start_screening import StartScreening
 from sazon.screening.domain.criteria import Criterion
 from sazon.screening.domain.screening import Screening
@@ -49,8 +53,10 @@ from sazon.shared_kernel.language import Language
 from support.fakes import (
     FakeDirectory,
     FakeKnowledge,
+    FakeSpeechToText,
     FakeSummariser,
     FakeTemplates,
+    FakeTextToSpeech,
     FakeUnitOfWork,
     FixedClock,
     InMemoryConversations,
@@ -66,6 +72,7 @@ from support.screening_builders import NOW
 
 PLACES = {
     "vallecas": Location("Madrid", served=True, country=Country.SPAIN, zone="Vallecas"),
+    "narvarte": Location("Ciudad de México", served=True, country=Country.MEXICO, zone="Narvarte"),
     "lisboa": Location("Lisboa", served=False),
 }
 
@@ -79,6 +86,7 @@ class ScreeningApp:
     messenger: RecordingMessenger = field(default_factory=RecordingMessenger)
     knowledge: FakeKnowledge = field(default_factory=FakeKnowledge)
     store: Store = field(default_factory=Store)
+    speech_to_text: FakeSpeechToText = field(default_factory=FakeSpeechToText)
 
     def __post_init__(self) -> None:
         self.uow = FakeUnitOfWork(self.store)
@@ -112,6 +120,12 @@ class ScreeningApp:
         )
         self.conversation: GetConversationPort = GetConversation(
             conversations=InMemoryConversations(self.store)
+        )
+        self.spoken_message: HandleSpokenMessagePort = HandleSpokenMessage(
+            speech_to_text=self.speech_to_text, messages=self.handle
+        )
+        self.speak: SpeakAgentMessagePort = SpeakAgentMessage(
+            screenings=self.screenings, text_to_speech=FakeTextToSpeech()
         )
 
     async def new_screening(self) -> ScreeningId:

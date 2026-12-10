@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173"]
     # Reference data: service areas, FAQ and message templates (api/data/).
     data_dir: Path = Path(__file__).resolve().parents[3] / "data"
+    # Voice: speech-to-text and text-to-speech models (pnpm models:fetch). Voice is offered when
+    # they are there; set SAZON_VOICE=false to skip loading them.
+    voice: bool = True
+    speech_models_dir: Path = ROOT / "models"
     # Linked from the greeting, next to the consent request. Placeholder until the client's
     # privacy notice exists.
     privacy_url: str = "https://gruposazon.example/privacidad"

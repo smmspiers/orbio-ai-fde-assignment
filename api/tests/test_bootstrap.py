@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from sazon.bootstrap import build
+from sazon.bootstrap import Speech, build
 from sazon.main import create_app
 from sazon.platform.settings import ROOT, Settings, export_provider_keys
 from support.database import migrate
@@ -82,3 +82,16 @@ def test_relative_sqlite_paths_mean_the_repository_root() -> None:
     )
     assert settings.database_url == f"sqlite:///{ROOT / 'sazon.sqlite'}"
     assert settings.dbos_system_database_url == "sqlite://"  # anything else is left alone
+
+
+def test_voice_is_off_when_turned_off() -> None:
+    assert Speech.load(Settings(voice=False)) == Speech()
+
+
+def test_missing_speech_models_leave_voice_off_and_say_why(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="sazon.bootstrap"):
+        speech = Speech.load(Settings(voice=True, speech_models_dir=tmp_path))
+    assert speech == Speech()
+    assert "pnpm models:fetch" in caplog.text

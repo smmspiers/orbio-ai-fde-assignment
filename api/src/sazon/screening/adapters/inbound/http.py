@@ -17,21 +17,31 @@ from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 from sazon.screening.application.dto import (
     AgentReplyResult,
     ApplicantMessage,
+    SpeechRequest,
+    SpokenMessage,
     StartScreeningRequest,
 )
-from sazon.screening.application.errors import ConcurrentUpdate, ScreeningNotFound
+from sazon.screening.application.errors import (
+    ConcurrentUpdate,
+    NotAnAgentMessage,
+    NothingHeard,
+    ScreeningNotFound,
+    UnreadableAudio,
+)
 from sazon.screening.application.ports.inbound import (
     EraseApplicantDataPort,
     GetConversationPort,
     GetScreeningStatsPort,
     HandleApplicantMessagePort,
+    HandleSpokenMessagePort,
+    SpeakAgentMessagePort,
     StartScreeningPort,
 )
 from sazon.screening.application.queries.views import (
@@ -51,6 +61,8 @@ from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
 MAX_MESSAGE_CHARS = 2000
+NO_WORDS_HEARD = "no words heard"
+MAX_VOICE_BYTES = 6 * 1024 * 1024  # a minute of 48 kHz mono 16-bit audio, with room to spare
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +73,9 @@ class ScreeningUseCases:
     handle_message: HandleApplicantMessagePort
     erase: EraseApplicantDataPort
     conversation: GetConversationPort
+    # Voice, when the speech models are installed (pnpm models:fetch); None otherwise.
+    spoken_message: HandleSpokenMessagePort | None = None
+    speak: SpeakAgentMessagePort | None = None
 
 
 # ── schemas: the public API contract (camelCase on the wire) ─────────────────────────────────
@@ -94,6 +109,18 @@ class ScreeningTurn(_Schema):
             stage=result.stage,
             outcome=result.outcome,
         )
+
+
+class SpokenTurn(_Schema):
+    """A voice message's turn: what was heard, and the agent's reply."""
+
+    transcript: str = Field(description="The applicant's words as heard; shown in the chat.")
+    turn: ScreeningTurn
+
+
+class VoiceSupport(_Schema):
+    speech_to_text: bool = Field(description="Voice messages can be sent.")
+    text_to_speech: bool = Field(description="The agent's messages can be listened to.")
 
 
 class ConversationMessage(_Schema):
@@ -187,6 +214,78 @@ async def send_message(
         raise HTTPException(status.HTTP_409_CONFLICT, detail) from raced
 
 
+@router.post(
+    "/{screening_id}/voice-messages",
+    operation_id="sendVoiceMessage",
+    responses={
+        **NOT_FOUND,
+        **CONFLICT,
+        status.HTTP_413_CONTENT_TOO_LARGE: {"description": "Longer than a minute."},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Not a mono 16-bit WAV at 8 to 48 kHz, or no words could be heard."
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"description": "Voice isn't installed."},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"audio/wav": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+)
+async def send_voice_message(
+    screening_id: UUID, request: Request, screening: UseCases
+) -> SpokenTurn:
+    """A voice message in (a mono 16-bit WAV, 8 to 48 kHz; the chat sends 16 kHz); what was
+    heard and the agent's reply out."""
+    if screening.spoken_message is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "voice isn't installed")
+    wav = await request.body()
+    if len(wav) > MAX_VOICE_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "voice messages are up to 1 min")
+    try:
+        result = await screening.spoken_message.execute(
+            SpokenMessage(ScreeningId(screening_id), wav)
+        )
+    except UnreadableAudio as bad:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"unreadable audio: {bad}"
+        ) from bad
+    except NothingHeard as silent:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NO_WORDS_HEARD) from silent
+    except ScreeningNotFound as missing:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "screening not found") from missing
+    except ScreeningClosed as closed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the screening has ended") from closed
+    except ConcurrentUpdate as raced:
+        detail = "the screening changed while replying; send the message again"
+        raise HTTPException(status.HTTP_409_CONFLICT, detail) from raced
+    return SpokenTurn(transcript=result.transcript, turn=ScreeningTurn.of(result.turn))
+
+
+@router.get(
+    "/{screening_id}/messages/{position}/speech",
+    operation_id="getMessageSpeech",
+    response_class=Response,
+    responses={
+        status.HTTP_200_OK: {"content": {"audio/wav": {}}, "description": "The message, spoken."},
+        status.HTTP_404_NOT_FOUND: {"description": "No such screening, or no agent message there."},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"description": "Voice isn't installed."},
+    },
+)
+async def get_message_speech(screening_id: UUID, position: int, screening: UseCases) -> Response:
+    """One of the agent's messages read aloud, by its position in the conversation."""
+    if screening.speak is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "voice isn't installed")
+    try:
+        wav = await screening.speak.execute(SpeechRequest(ScreeningId(screening_id), position))
+    except (ScreeningNotFound, NotAnAgentMessage) as missing:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such agent message") from missing
+    return Response(
+        wav, media_type="audio/wav", headers={"Cache-Control": "private, max-age=86400"}
+    )
+
+
 @router.delete(
     "/{screening_id}/personal-data",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -202,6 +301,21 @@ async def erase_personal_data(screening_id: UUID, screening: UseCases) -> None:
     except ConcurrentUpdate as raced:
         detail = "the screening changed during erasure; try again"
         raise HTTPException(status.HTTP_409_CONFLICT, detail) from raced
+
+
+# ── voice support ────────────────────────────────────────────────────────────────────────
+
+voice_router = APIRouter(prefix="/voice", tags=["screening"])
+
+
+@voice_router.get("", operation_id="getVoiceSupport")
+async def get_voice_support(request: Request) -> VoiceSupport:
+    """Whether the chat can offer voice: the speech models are optional (pnpm models:fetch)."""
+    wired: ScreeningUseCases | None = getattr(request.app.state, "screening", None)
+    return VoiceSupport(
+        speech_to_text=wired is not None and wired.spoken_message is not None,
+        text_to_speech=wired is not None and wired.speak is not None,
+    )
 
 
 # ── analytics ────────────────────────────────────────────────────────────────────────────────

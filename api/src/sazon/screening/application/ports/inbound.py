@@ -11,6 +11,9 @@ from sazon.screening.application.dto import (
     AgentReplyResult,
     ApplicantMessage,
     NudgeReport,
+    SpeechRequest,
+    SpokenMessage,
+    SpokenReplyResult,
     StartScreeningRequest,
 )
 from sazon.screening.application.queries.views import (
@@ -27,6 +30,18 @@ class StartScreeningPort(Protocol):
 
 class HandleApplicantMessagePort(Protocol):
     async def execute(self, message: ApplicantMessage) -> AgentReplyResult: ...
+
+
+class HandleSpokenMessagePort(Protocol):
+    async def execute(self, message: SpokenMessage) -> SpokenReplyResult:
+        """Raises ``UnreadableAudio`` or ``NothingHeard``, and whatever a typed message can."""
+        ...
+
+
+class SpeakAgentMessagePort(Protocol):
+    async def execute(self, request: SpeechRequest) -> bytes:
+        """A WAV. Raises ``ScreeningNotFound`` or ``NotAnAgentMessage``."""
+        ...
 
 
 class SendDueNudgesPort(Protocol):

@@ -57,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     api.include_router(screening_http.router)
     api.include_router(screening_http.analytics_router)
+    api.include_router(screening_http.voice_router)
     api.include_router(recruitment_http.router)
     app.include_router(api)
     return app

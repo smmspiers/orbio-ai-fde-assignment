@@ -175,6 +175,121 @@
         }
       }
     },
+    "/api/screenings/{screening_id}/voice-messages": {
+      "post": {
+        "tags": [
+          "screening"
+        ],
+        "summary": "Send Voice Message",
+        "description": "A voice message in (a mono 16-bit WAV, 8 to 48 kHz; the chat sends 16 kHz); what was\nheard and the agent's reply out.",
+        "operationId": "sendVoiceMessage",
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpokenTurn"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such screening."
+          },
+          "409": {
+            "description": "The screening has ended, or another message changed it first: reload and send again."
+          },
+          "413": {
+            "description": "Longer than a minute."
+          },
+          "422": {
+            "description": "Not a mono 16-bit WAV at 8 to 48 kHz, or no words could be heard."
+          },
+          "503": {
+            "description": "Voice isn't installed."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "audio/wav": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/screenings/{screening_id}/messages/{position}/speech": {
+      "get": {
+        "tags": [
+          "screening"
+        ],
+        "summary": "Get Message Speech",
+        "description": "One of the agent's messages read aloud, by its position in the conversation.",
+        "operationId": "getMessageSpeech",
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Screening Id"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Position"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message, spoken.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "404": {
+            "description": "No such screening, or no agent message there."
+          },
+          "503": {
+            "description": "Voice isn't installed."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/screenings/{screening_id}/personal-data": {
       "delete": {
         "tags": [
@@ -283,6 +398,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice": {
+      "get": {
+        "tags": [
+          "screening"
+        ],
+        "summary": "Get Voice Support",
+        "description": "Whether the chat can offer voice: the speech models are optional (pnpm models:fetch).",
+        "operationId": "getVoiceSupport",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceSupport"
                 }
               }
             }
@@ -1568,6 +1705,26 @@
         "title": "ScreeningTurn",
         "description": "The agent's message, and where the screening now stands."
       },
+      "SpokenTurn": {
+        "properties": {
+          "transcript": {
+            "type": "string",
+            "title": "Transcript",
+            "description": "The applicant's words as heard; shown in the chat."
+          },
+          "turn": {
+            "$ref": "#/components/schemas/ScreeningTurn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transcript",
+          "turn"
+        ],
+        "title": "SpokenTurn",
+        "description": "A voice message's turn: what was heard, and the agent's reply."
+      },
       "Stage": {
         "type": "string",
         "enum": [
@@ -1730,6 +1887,27 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VoiceSupport": {
+        "properties": {
+          "speechToText": {
+            "type": "boolean",
+            "title": "Speechtotext",
+            "description": "Voice messages can be sent."
+          },
+          "textToSpeech": {
+            "type": "boolean",
+            "title": "Texttospeech",
+            "description": "The agent's messages can be listened to."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "speechToText",
+          "textToSpeech"
+        ],
+        "title": "VoiceSupport"
       }
     }
   }

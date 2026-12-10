@@ -101,7 +101,7 @@ class HandleApplicantMessage:
         today = self._clock.now().date()
         try:
             extraction = await self._extractor.extract(
-                ExtractionContext.of(screening, message.text, today=today)
+                ExtractionContext.of(screening, message.text, today=today, spoken=message.spoken)
             )
             effects = self._apply(screening, extraction)
             screening.switch_language(extraction.language)
@@ -110,7 +110,11 @@ class HandleApplicantMessage:
             )
             reply = await self._reply_writer.write(
                 ReplyContext.of(
-                    screening, effects, question=extraction.question, faq_answer=faq_answer
+                    screening,
+                    effects,
+                    question=extraction.question,
+                    faq_answer=faq_answer,
+                    spoken=message.spoken,
                 )
             )
         except AgentUnavailable:
