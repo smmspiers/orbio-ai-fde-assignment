@@ -17,6 +17,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
     stage: "consent",
     outcome: null,
     language: "es",
+    country: null,
     messages: [message("agent", GREETING)],
     ...overrides,
   };
@@ -45,6 +46,24 @@ test("/apply starts a screening, remembers it and opens its chat", async () => {
     { method: "POST", url: "/api/screenings", body: { language: "en" } },
   ]);
   expect(localStorage.getItem("sazon.screeningId")).toBe(ID);
+});
+
+test("/apply passes on the country the job ad ran in", async () => {
+  const requests = fakeApi({
+    "POST /api/screenings": () => ({
+      status: 201,
+      body: { screeningId: ID, reply: GREETING, stage: "consent", outcome: null },
+    }),
+    [`GET /api/screenings/${ID}`]: () => ({ status: 200, body: conversation() }),
+  });
+
+  renderAt("/apply?lang=en&country=MX");
+
+  expect(await screen.findByText(/Soy Sofía/)).toBeInTheDocument();
+  expect(requests.find((r) => r.method === "POST")?.body).toEqual({
+    language: "en",
+    country: "MX",
+  });
 });
 
 test("/apply resumes the screening this device already has", async () => {
@@ -90,6 +109,34 @@ test("sending shows the message at once, then the agent's reply", async () => {
   expect(screen.getByRole("textbox")).toHaveValue("");
 });
 
+test("the header follows the language the applicant switches to", async () => {
+  let current = conversation();
+  fakeApi({
+    [`GET /api/screenings/${ID}`]: () => ({ status: 200, body: current }),
+    [`POST /api/screenings/${ID}/messages`]: (body) => {
+      const { text } = body as { text: string };
+      current = conversation({
+        language: "en",
+        messages: [...current.messages, message("applicant", text), message("agent", "Great!")],
+      });
+      return {
+        status: 200,
+        body: { screeningId: ID, reply: "Great!", stage: "location", outcome: null },
+      };
+    },
+  });
+  const user = userEvent.setup();
+  renderAt(`/apply/${ID}`);
+  expect(await screen.findByRole("button", { name: "Borrar mis datos" })).toBeInTheDocument();
+  expect(screen.getByText("Asistente automática de reclutamiento")).toBeInTheDocument();
+
+  await user.type(screen.getByRole("textbox"), "yes, I agree{Enter}");
+
+  expect(await screen.findByText("Automated recruiting assistant")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Delete my data" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start again" })).toBeInTheDocument();
+});
+
 test("a failed send keeps the message and offers a retry", async () => {
   let attempts = 0;
   fakeApi({
@@ -129,7 +176,7 @@ test("an ended screening can't be written to, in the conversation's language", a
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 });
 
-test("a finished chat can start another application, in its language", async () => {
+test("a finished chat can start another application", async () => {
   localStorage.setItem("sazon.screeningId", ID);
   const NEXT = "0193c6b0-0000-7000-8000-000000000002";
   const requests = fakeApi({
@@ -151,8 +198,91 @@ test("a finished chat can start another application, in its language", async () 
   await userEvent.click(await screen.findByRole("button", { name: "Start another application" }));
 
   expect(await screen.findByRole("textbox")).toBeInTheDocument();
+  // No country known: the browser's language (jsdom's is English).
   expect(requests.find((r) => r.method === "POST")?.body).toEqual({ language: "en" });
   expect(localStorage.getItem("sazon.screeningId")).toBe(NEXT);
+});
+
+test("an open chat can be started over, after a confirmation", async () => {
+  localStorage.setItem("sazon.screeningId", ID);
+  const NEXT = "0193c6b0-0000-7000-8000-000000000003";
+  const requests = fakeApi({
+    [`GET /api/screenings/${ID}`]: () => ({
+      status: 200,
+      body: conversation({ language: "en", stage: "full_name" }),
+    }),
+    "POST /api/screenings": () => ({
+      status: 201,
+      body: { screeningId: NEXT, reply: GREETING, stage: "consent", outcome: null },
+    }),
+    [`GET /api/screenings/${NEXT}`]: () => ({
+      status: 200,
+      body: conversation({ screeningId: NEXT }),
+    }),
+  });
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  const user = userEvent.setup();
+  renderAt(`/apply/${ID}`);
+
+  await user.click(await screen.findByRole("button", { name: "Start again" }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(requests.some((r) => r.method === "POST")).toBe(false); // declined: nothing happens
+
+  confirm.mockReturnValue(true);
+  await user.click(screen.getByRole("button", { name: "Start again" }));
+
+  await waitFor(() => expect(localStorage.getItem("sazon.screeningId")).toBe(NEXT));
+  expect(requests.find((r) => r.method === "POST")?.body).toEqual({ language: "en" });
+});
+
+test("starting again keeps the country of the link the chat came from", async () => {
+  localStorage.setItem("sazon.screeningId", ID);
+  const NEXT = "0193c6b0-0000-7000-8000-000000000004";
+  const requests = fakeApi({
+    [`GET /api/screenings/${ID}`]: () => ({ status: 200, body: conversation({ language: "en" }) }),
+    "POST /api/screenings": () => ({
+      status: 201,
+      body: { screeningId: NEXT, reply: GREETING, stage: "consent", outcome: null },
+    }),
+    [`GET /api/screenings/${NEXT}`]: () => ({
+      status: 200,
+      body: conversation({ screeningId: NEXT }),
+    }),
+  });
+  vi.stubGlobal("confirm", () => true);
+  const user = userEvent.setup();
+  renderAt("/apply?country=MX"); // resumes this device's chat, which was started without one
+
+  await user.click(await screen.findByRole("button", { name: "Start again" }));
+
+  await waitFor(() => expect(localStorage.getItem("sazon.screeningId")).toBe(NEXT));
+  // A chat for Mexico greets in Spanish, whatever language the last one ended in.
+  expect(requests.find((r) => r.method === "POST")?.body).toEqual({
+    language: "es",
+    country: "MX",
+  });
+});
+
+test("starting again keeps the chat's own country", async () => {
+  localStorage.setItem("sazon.screeningId", ID);
+  const requests = fakeApi({
+    [`GET /api/screenings/${ID}`]: () => ({
+      status: 200,
+      body: conversation({ country: "MX", outcome: "qualified", stage: "recap" }),
+    }),
+    "POST /api/screenings": () => ({ status: 503 }),
+  });
+  renderAt(`/apply/${ID}`);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Empezar otra solicitud" }));
+
+  await waitFor(() =>
+    expect(requests.find((r) => r.method === "POST")?.body).toEqual({
+      language: "es",
+      country: "MX",
+    }),
+  );
 });
 
 test("the applicant can erase their data", async () => {

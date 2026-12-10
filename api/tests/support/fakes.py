@@ -236,6 +236,7 @@ class InMemoryConversations:
             stage=screening.current_stage,
             outcome=screening.outcome.kind if screening.outcome else None,
             language=screening.language,
+            country=screening.country,
             messages=tuple(
                 ConversationMessage(role=m.role, text=m.text, sent_at=m.sent_at)
                 for m in screening.transcript

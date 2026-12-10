@@ -13,5 +13,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    env: { TZ: "UTC" }, // the chat guesses the country from the time zone: not from the developer's
   },
 });

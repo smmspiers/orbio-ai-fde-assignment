@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   type Conversation,
   type getConversationResponse,
@@ -29,6 +29,7 @@ export function ChatPage() {
   const { screeningId = "" } = useParams();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<Unsent | null>(null);
   const [notice, setNotice] = useState<"unavailable" | "erased" | "notHeard" | null>(null);
@@ -137,14 +138,31 @@ export function ChatPage() {
     );
   }
 
-  const eraseButton = current && notice !== "erased" && (
-    <button
-      type="button"
-      onClick={eraseData}
-      className="rounded-full px-2 py-1 text-xs text-white/90 underline-offset-2 hover:underline"
-    >
-      {strings.erase}
-    </button>
+  /** A fresh screening on this device. The web demo's way to apply again; on WhatsApp the phone
+   * number identifies the applicant, so re-applying would be a recruiting policy (e.g. after six
+   * months), not a button. An open screening is left as it is: unanswered, it's nudged and then
+   * recorded as abandoned, like any other. */
+  function restart(conversation: Conversation) {
+    if (conversation.outcome === null && !window.confirm(strings.restartConfirm)) return;
+    player.stop();
+    rememberedScreening.forget();
+    // The country from the link this chat came from, else this chat's own. Not the language:
+    // a new chat greets in its country's Spanish, and follows the applicant from there.
+    const country = params.get("country") ?? conversation.country;
+    navigate(country ? `/apply?${new URLSearchParams({ country })}` : "/apply");
+  }
+
+  const headerButton =
+    "rounded-full px-2 py-1 text-xs text-white/90 underline-offset-2 hover:underline";
+  const headerActions = current && notice !== "erased" && (
+    <div className="flex flex-col items-end sm:flex-row sm:gap-1">
+      <button type="button" onClick={() => restart(current)} className={headerButton}>
+        {strings.startAgain}
+      </button>
+      <button type="button" onClick={eraseData} className={headerButton}>
+        {strings.erase}
+      </button>
+    </div>
   );
 
   if (notice === "erased") {
@@ -177,7 +195,7 @@ export function ChatPage() {
 
   const ended = current.outcome !== null;
   return (
-    <ChatShell strings={strings} action={eraseButton}>
+    <ChatShell strings={strings} action={headerActions}>
       <MessageList
         messages={current.messages}
         pending={pending}
@@ -203,16 +221,10 @@ export function ChatPage() {
       {ended ? (
         <div className="flex flex-col items-center gap-2 border-t border-gray-200 bg-white p-4 text-sm text-gray-600">
           <p>{strings.ended}</p>
-          {/* This device forgets the finished screening and starts a fresh one. Fine for the web
-              demo; on WhatsApp the phone number identifies the applicant, so re-applying would
-              be a recruiting policy (e.g. after six months), not a button. */}
           <button
             type="button"
             className="font-medium text-emerald-700 underline"
-            onClick={() => {
-              rememberedScreening.forget();
-              navigate(`/apply?lang=${current.language}`);
-            }}
+            onClick={() => restart(current)}
           >
             {strings.newApplication}
           </button>

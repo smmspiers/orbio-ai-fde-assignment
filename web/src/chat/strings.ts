@@ -17,6 +17,7 @@ export const STRINGS = {
     notFound: "No encontramos esta conversación.",
     startAgain: "Empezar de nuevo",
     newApplication: "Empezar otra solicitud",
+    restartConfirm: "¿Empezar de nuevo? Esta conversación quedará a medias.",
     erase: "Borrar mis datos",
     eraseConfirm:
       "¿Borrar tus datos? Se cerrará la conversación y eliminaremos tus respuestas. No se puede deshacer.",
@@ -46,6 +47,7 @@ export const STRINGS = {
     notFound: "We couldn't find this conversation.",
     startAgain: "Start again",
     newApplication: "Start another application",
+    restartConfirm: "Start over? This conversation will be left unfinished.",
     erase: "Delete my data",
     eraseConfirm:
       "Delete your data? The conversation will end and your answers will be removed. This can't be undone.",

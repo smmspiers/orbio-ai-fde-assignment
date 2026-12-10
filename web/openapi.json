@@ -1273,6 +1273,17 @@
           "language": {
             "$ref": "#/components/schemas/Language"
           },
+          "country": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Country"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spain or Mexico, when known or guessed."
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/ConversationMessage"
@@ -1288,6 +1299,7 @@
           "stage",
           "outcome",
           "language",
+          "country",
           "messages"
         ],
         "title": "Conversation",

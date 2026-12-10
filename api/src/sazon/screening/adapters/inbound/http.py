@@ -143,6 +143,7 @@ class Conversation(_Schema):
     stage: Stage
     outcome: OutcomeKind | None = Field(description="Set once the screening has ended.")
     language: Language
+    country: Country | None = Field(description="Spain or Mexico, when known or guessed.")
     messages: list[ConversationMessage]
 
     @classmethod
@@ -152,6 +153,7 @@ class Conversation(_Schema):
             stage=view.stage,
             outcome=view.outcome,
             language=view.language,
+            country=view.country,
             messages=[
                 ConversationMessage(role=m.role, text=m.text, sent_at=m.sent_at)
                 for m in view.messages

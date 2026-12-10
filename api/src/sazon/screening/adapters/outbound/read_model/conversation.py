@@ -8,6 +8,7 @@ from sazon.screening.application.queries.views import ConversationMessage, Conve
 from sazon.screening.domain.criteria import Stage
 from sazon.screening.domain.outcome import OutcomeKind
 from sazon.screening.domain.screening import Role
+from sazon.screening.domain.values import Country
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -33,6 +34,7 @@ class SqlConversationReadModel:
                 stage=Stage(row.stage),
                 outcome=OutcomeKind(row.outcome_kind) if row.outcome_kind else None,
                 language=Language(row.language),
+                country=Country(row.country) if row.country else None,
                 messages=tuple(
                     ConversationMessage(role=Role(m.role), text=m.text, sent_at=m.sent_at)
                     for m in messages

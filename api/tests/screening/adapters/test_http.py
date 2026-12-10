@@ -86,6 +86,13 @@ def test_a_screening_can_start_in_english(client: TestClient) -> None:
     )
 
 
+def test_the_guessed_country_comes_back_with_the_conversation(client: TestClient) -> None:
+    screening_id = start(client, language="en", country="MX")
+    body = client.get(f"/api/screenings/{screening_id}").json()
+    assert (body["language"], body["country"]) == ("en", "MX")
+    assert client.get(f"/api/screenings/{start(client)}").json()["country"] is None
+
+
 def test_an_unsupported_language_is_rejected(client: TestClient) -> None:
     assert client.post("/api/screenings", json={"language": "fr"}).status_code == 422
 

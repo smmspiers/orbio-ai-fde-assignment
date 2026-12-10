@@ -22,6 +22,7 @@ const greeting = (): Conversation => ({
   stage: "consent",
   outcome: null,
   language: "es",
+  country: null,
   messages: [message("agent", "¡Hola! Soy Sofía. ¿Aceptas?")],
 });
 

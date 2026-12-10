@@ -160,6 +160,14 @@ export const OutcomeKind = {
   opted_out: 'opted_out',
 } as const;
 
+export type Country = typeof Country[keyof typeof Country];
+
+
+export const Country = {
+  ES: 'ES',
+  MX: 'MX',
+} as const;
+
 export type Role = typeof Role[keyof typeof Role];
 
 
@@ -183,16 +191,10 @@ export interface Conversation {
   /** Set once the screening has ended. */
   outcome: OutcomeKind | null;
   language: Language;
+  /** Spain or Mexico, when known or guessed. */
+  country: Country | null;
   messages: ConversationMessage[];
 }
-
-export type Country = typeof Country[keyof typeof Country];
-
-
-export const Country = {
-  ES: 'ES',
-  MX: 'MX',
-} as const;
 
 export type DisqualificationReason = typeof DisqualificationReason[keyof typeof DisqualificationReason];
 

@@ -12,6 +12,7 @@ from datetime import date, datetime
 from sazon.screening.domain.criteria import Stage
 from sazon.screening.domain.outcome import DisqualificationReason, EscalationReason, OutcomeKind
 from sazon.screening.domain.screening import Role
+from sazon.screening.domain.values import Country
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -34,6 +35,7 @@ class ConversationView:
     stage: Stage
     outcome: OutcomeKind | None
     language: Language
+    country: Country | None  # Spain or Mexico, when known or guessed
     messages: Sequence[ConversationMessage]
 
 
