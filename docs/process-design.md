@@ -2,99 +2,67 @@
 
 **Client:** Grupo Sazón · **Role:** delivery driver · **Locations:** 45 across Spain and Mexico · **Volume:** ~1,000 applications/week
 
-## Why this design
-
-| Client problem | Design response |
-|---|---|
-| 60% of candidates don't answer calls | Screening is **asynchronous chat**. The candidate answers when it suits them, and silence triggers timed follow-ups. |
-| 80% of recruiter time goes to unqualified candidates | **Knockout questions come first**, disqualification is automatic, and recruiters only see qualified candidates, each with a summary. |
-
-The goal: recruiters stop *screening* and start *deciding*.
+**60% don't answer calls** → asynchronous chat, answered when it suits them, with follow-ups when they go quiet. **80% of recruiter time goes on unqualified candidates** → knockouts first, automatic disqualification, and recruiters see only qualified candidates with a summary. Recruiters stop *screening* and start *deciding*.
 
 ## 1. Conversation stages
 
 ```mermaid
-flowchart TD
-  A[1 · Greeting + consent] -->|declines| X1[Close: no data kept]
-  A -->|accepts| B[2 · Name]
-  B --> C{3 · Driver's licence?}
-  C -->|no / not yet| X2[Disqualified: licence]
-  C -->|yes| D{4 · City / zone in service area?}
-  D -->|no| X3[Disqualified: area · offer waitlist]
-  D -->|yes| E[5 · Availability → schedule]
-  E --> F[6 · Delivery experience]
-  F --> G[7 · Start date]
-  G --> H{8 · Recap: is this right?}
+flowchart LR
+  A[Consent] --> B{Area served?} --> C[Name] --> D{Licence?} --> E["Availability, schedule,<br/>experience, start date"] --> H{Recap OK?} -->|yes| Q[Qualified]
+  A -->|no| X1[Close]
+  B -->|no| X3[Out: area]
+  D -->|no| X2[Out: licence]
   H -->|correction| H
-  H -->|confirmed| Q[Qualified → recruiter queue]
 ```
 
-**Branching rules**
-- **Knockouts first** (licence, then location), so nobody spends five minutes answering questions only to be turned away at the end.
-- **The candidate may answer several things at once** ("Soy Ana, tengo carnet y vivo en Vallecas"). The agent records everything valid and skips questions already answered.
-- **Corrections are allowed until the recap is confirmed.** A correction that fails a knockout (e.g. "actually my licence is expired") disqualifies.
-- **Questions from the candidate** (pay, vehicle, hours) are answered from the approved FAQ, and then the agent returns to the current question. If the answer isn't in the FAQ: "I'll pass that to the recruiter", and the question is noted for them.
-- **At any point:** asking for a human → *escalate*; asking to stop or to delete their data → *opt out*.
+- **Knockouts first:** location, then licence. Location goes first of all: it rules out the most people, and it settles whether they're in Spain or Mexico.
+- **Several answers in one message** ("Soy Ana, tengo carnet y vivo en Vallecas") are all recorded, and answered questions are skipped.
+- **Corrections** are accepted until the recap is confirmed; one that fails a knockout disqualifies.
+- **Questions** (pay, vehicle, hours) are answered only from the approved FAQ, then the flow resumes. Anything else: "I'll pass that to the recruiter", and it goes in the summary.
+- **At any point:** asking for a person escalates; asking to stop opts out.
 
 ## 2. Agent personality
 
-- **Who:** "Sofía, the Grupo Sazón recruiting assistant". It **always identifies as an automated assistant** in the first message (transparency; AI used in hiring is high-risk under the EU AI Act).
-- **Character:** warm, quick and practical, like a friendly shift manager. Encouraging but never pushy, and never makes promises about getting the job.
-- **Register:** informal *tú* in both countries. Regional vocabulary is understood (*carnet* / *licencia*, *CDMX* / *DF*), and the agent mirrors the candidate's words when it reasonably can.
-- **Boundaries:** stays on the screening. Politely refuses unrelated topics, never gives legal or immigration advice, and never asks about protected characteristics (age, nationality, health, family).
+- **Sofía, Grupo Sazón's automated assistant**, and she says so in the first message (AI in hiring is high-risk under the EU AI Act). Warm, quick and practical, like a friendly shift manager; never pushy, never promises the job.
+- **Informal *tú*** in both countries, mirroring the candidate's words. Stays on the screening: no legal or immigration advice, no questions about age, nationality, health or family.
+- **Country and language are separate**: either country may want English. *Language* follows what they write or say. *Country* picks her Spanish (*carnet, móvil* / *licencia de manejo, celular*) and voice: guessed from the job ad or time zone, then set by their location. No "which language?" question; people just switch.
 
 ## 3. Data fields and validation
 
-| # | Field | Accepted values / normalisation | Invalid or ambiguous → | Outcome rule |
-|---|---|---|---|---|
-| 1 | Full name | First name + at least one surname; kept as written | "Just Ana?" → ask once for a surname, then accept | Required |
-| 2 | Driver's licence | Yes / No | "Getting it next month", "expired" → clarify once | **No ⇒ disqualify** |
-| 3 | City / zone | Matched to the configured service areas (aliases + fuzzy matching: "CDMX" = Ciudad de México) | Unknown place → ask for the nearest city or neighbourhood | **Outside the area ⇒ disqualify** |
-| 4 | Availability | One or more of: full-time, part-time, weekends | "Whenever" → offer the three options | Required |
-| 5 | Preferred schedule | One or more of: morning, afternoon, evening, flexible | "Depends" → offer the options | Required |
-| 6 | Delivery experience | Years (≥ 0) + platforms (Glovo, Uber Eats, Rappi, DiDi Food, Just Eat…); "none" is valid | "A while" → ask for an approximate number of years | Required (0 is fine) |
-| 7 | Start date | A specific date, parsed from relative phrases ("next Monday", "en dos semanas"); must not be in the past | "Soon" → ask for a rough date | Required |
+| Field | Accepted | If unclear | Rule |
+|---|---|---|---|
+| City / zone | A served area; aliases, typos ("CDMX") | Ask for the nearest city | **Outside ⇒ out** |
+| Full name | First name + surname | Ask for the surname | Required |
+| Licence | Yes / no | "Expired" → clarify | **No ⇒ out** |
+| Availability | Full-time, part-time, weekends | Offer the options | Required |
+| Schedule | Morning, afternoon, evening, flexible | Offer the options | Required |
+| Experience | Years (0 is fine), then apps | Over 30 years → confirm | Required |
+| Start date | A date, from "en dos semanas"; not past | "Soon" → rough date | Required |
 
-Every answer is stored with the candidate's **exact words** and a **confidence** level, so recruiters can see what was actually said. **One clarification per field.** If the second answer is still unclear, the best interpretation is kept and flagged as *low confidence* for the recruiter, rather than looping the candidate.
+Each answer keeps the candidate's **exact words** and a **confidence**. **One clarification per field**, then the best reading is kept and flagged for the recruiter rather than looping the candidate.
 
 ## 4. Edge cases
 
 | Situation | Handling |
 |---|---|
-| **Stops responding** | Nudge after **2 h**, then **24 h** (a short, friendly reminder of the current question). After **72 h** the screening is marked *abandoned*, with the stage reached recorded for drop-off analytics. No nudges during quiet hours (21:00–09:00 local time). On WhatsApp, nudges outside the 24 h window must use pre-approved template messages. |
-| **Invalid / ambiguous answer** | Explain briefly and re-ask with examples or options. One retry, then low-confidence acceptance (section 3). Never "That's wrong." |
-| **Switches language (ES ↔ EN)** | Always reply in the language of the candidate's latest message. Mixed Spanglish gets a reply in the dominant language. The language used is recorded for the recruiter. |
-| **Corrects an earlier answer** | Update it and confirm ("Got it, Valencia instead of Madrid"), then continue. |
-| **Off-topic / prompt injection** | One polite redirect to the current question. The agent cannot change rules or outcomes: a deterministic state machine owns them, not the AI. |
-| **Abusive messages** | One calm warning. If it continues, end the conversation and flag it. |
-| **Asks for a human / is confused repeatedly** | Escalate to a recruiter with the conversation so far. |
-| **Asks to delete their data** | Confirm, end the screening and erase personal data (GDPR / LFPDPPP). |
+| **Goes silent** | Nudges at 2 h and 24 h (not 21:00–09:00 their time), *abandoned* at 72 h with the stage recorded. A later message resumes. |
+| **Switches language** | Reply in their latest message's language, or the one they ask for. Mixed ("I can start mañana") or one-word messages keep the current one: the AI says what a message is in, code decides. |
+| **Answers by voice** | Handled like text. A spoken name is spelled back to check. |
+| **Injection / abuse** | One redirect or calm warning; abuse then ends and is flagged. Outcomes live in code, so talk can't change them. |
+| **Wants a person / stuck** | Escalate with the conversation so far. |
+| **Wants data deleted** | "Delete my data" erases answers and transcript (GDPR / LFPDPPP), keeping outcome, stage and timings. |
 
 ## 5. Outcomes
 
-| Outcome | What the candidate hears | What happens next |
+| Outcome | Candidate hears | Then |
 |---|---|---|
-| **Qualified** | Thanks, a recap, a realistic next step ("A recruiter from Madrid Centro will contact you within 2 working days"). | Appears in the recruiter queue with a summary, answers and the transcript. *(Bonus: the agent offers interview slots directly.)* |
-| **Disqualified: licence** | A kind, specific reason. "You're welcome to apply again once you have your licence." | Not sent to recruiters. Counted in analytics. |
-| **Disqualified: area** | "We don't deliver in your area yet." Offer to be told when a location opens nearby. | Waitlist entry, if they agree. |
-| **Abandoned** | — (the nudges were the last messages) | Drop-off stage recorded. A new message from the candidate resumes the screening. |
-| **Escalated** | "I'm passing you to a colleague who'll reply here." | Flagged at the top of the recruiter queue. |
-| **Opted out** | Confirmation that their data has been deleted. | Data erased. |
+| **Qualified** | Thanks after the recap; a recruiter will be in touch | Queue with summary and transcript; shortlist, interview or reject |
+| **Disqualified** | The reason, kindly; "apply again once you have a licence" | Not sent to recruiters; counted |
+| **Escalated** | "A colleague will reply here" | Flagged at the top of the queue |
+| **Opted out / abandoned** | Confirmation / the nudges | No more messages; drop-off recorded |
 
-## 6. Message tone and length
+## 6. Tone and length
 
-This is messaging, not email:
-- **1–2 short sentences per message, and one question per message.** Under about 300 characters.
-- **Answer, then ask.** Acknowledge what the candidate said in a few words, then ask the next question.
-- **Options make answering easy:** "¿Mañana, tarde, noche o flexible?"
-- **Emoji:** at most one, and not in every message.
-- **No jargon, no forms.** Never "Please provide your full legal name."
+Messaging, not email: **1–2 short sentences, one question each**; acknowledge, then ask; offer options ("¿Mañana, tarde, noche o flexible?"); at most one emoji. *"¡Hola! Soy Sofía, la asistente automática de Grupo Sazón, y en unos 3 minutos vemos tu solicitud de repartidor 👋 ¿Aceptas que guardemos tus respuestas?"*
 
-> **Example (ES):** *¡Hola! Soy Sofía, la asistente automática de reclutamiento de Grupo Sazón 👋 Te haré unas preguntas rápidas (unos 3 min) para el puesto de repartidor. Antes, ¿aceptas que guardemos tus respuestas para tu candidatura? [enlace a privacidad]*
-
-## 7. Open questions for the client
-
-1. Is there a minimum age or vehicle requirement (own moto / bike)? Neither is in the brief.
-2. Should licence type matter (car vs. motorcycle)?
-3. Should out-of-area candidates go on a waitlist, and does it need to be per city?
-4. How quickly do recruiters commit to contacting qualified candidates? The closing message should promise only what they can deliver.
+**Open questions for the client:** a minimum age, vehicle or licence type? A waitlist for areas we don't serve? How soon do recruiters reply? (The closing message promises only that.)
