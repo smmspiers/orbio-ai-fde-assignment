@@ -290,9 +290,11 @@ class Screening:
         self._close(OutcomeKind.ESCALATED, now, escalation=EscalationReason.REQUESTED_HUMAN)
         return Escalated(EscalationReason.REQUESTED_HUMAN)
 
-    def report_abuse(self, *, now: datetime) -> Warned | Escalated:
+    def report_abuse(self, *, now: datetime, asks_for_person: bool = False) -> Warned | Escalated:
+        """One calm warning, then a hand-over. An abusive message that also asks for a person
+        is handed over at once, recorded as abuse so the colleague knows what to expect."""
         self._require_open()
-        if self.abuse_warnings < ABUSE_WARNINGS:
+        if self.abuse_warnings < ABUSE_WARNINGS and not asks_for_person:
             self.abuse_warnings += 1
             return Warned()
         self._close(OutcomeKind.ESCALATED, now, escalation=EscalationReason.ABUSE)

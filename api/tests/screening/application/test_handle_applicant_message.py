@@ -243,6 +243,16 @@ async def test_abuse_is_warned_once_then_escalated(
     assert last_reply_context(app).effects == (Escalated(EscalationReason.ABUSE),)
 
 
+async def test_an_abusive_request_for_a_person_is_escalated_as_abuse(
+    app: ScreeningApp, screening_id: ScreeningId
+) -> None:
+    await app.turn(screening_id, "…", extraction(abusive=True, wants_human=True))
+    assert last_reply_context(app).effects == (Escalated(EscalationReason.ABUSE),)
+    outcome = app.stored(screening_id).outcome
+    assert outcome is not None
+    assert outcome.escalation_reason is EscalationReason.ABUSE
+
+
 async def test_a_message_after_the_outcome_changes_nothing_but_gets_a_reply(
     app: ScreeningApp,
 ) -> None:

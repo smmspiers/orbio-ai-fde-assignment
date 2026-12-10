@@ -167,6 +167,13 @@ def test_abuse_gets_one_warning_then_escalates() -> None:
     assert screening.report_abuse(now=NOW) == Escalated(EscalationReason.ABUSE)
 
 
+def test_abuse_that_asks_for_a_person_is_handed_over_at_once() -> None:
+    screening = new_screening()
+    escalated = screening.report_abuse(now=NOW, asks_for_person=True)
+    assert escalated == Escalated(EscalationReason.ABUSE)
+    assert not screening.is_open
+
+
 def test_asking_for_a_human_escalates() -> None:
     screening = new_screening()
     assert screening.request_human(now=NOW) == Escalated(EscalationReason.REQUESTED_HUMAN)

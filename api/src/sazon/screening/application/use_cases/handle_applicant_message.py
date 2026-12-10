@@ -142,7 +142,7 @@ class HandleApplicantMessage:
         effects: list[Effect] = []
 
         if extraction.abusive:
-            effects.append(screening.report_abuse(now=now))
+            effects.append(screening.report_abuse(now=now, asks_for_person=extraction.wants_human))
         if screening.is_open and extraction.wants_to_stop:
             effects.append(screening.opt_out(now=now))
         if not screening.is_open:

@@ -163,7 +163,7 @@ DISQUALIFIED: Mapping[DisqualificationReason, str] = {
 ESCALATED: Mapping[EscalationReason, str] = {
     EscalationReason.REQUESTED_HUMAN: "they asked for a person",
     EscalationReason.REPEATED_CONFUSION: "the conversation kept getting stuck",
-    EscalationReason.ABUSE: "of repeated abusive messages; stay calm and brief",
+    EscalationReason.ABUSE: "of the abusive messages; stay calm and brief",
 }
 
 LANGUAGE_NAMES: Mapping[Language, str] = {
