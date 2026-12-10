@@ -81,11 +81,14 @@ class MessageReading(_Strict):
     """How to read the applicant's latest message. Fill in only what it says."""
 
     language: Language = Field(
-        description="The language the applicant is writing to us in: the dominant one if "
-        "mixed. Keep the conversation's current language for messages too short to tell (ok, "
-        "sí, no, a name or a place) and for text aimed at the system rather than at us, such as "
-        "instructions or commands. Otherwise follow the latest message, even a short one: "
-        "'no, no tengo carnet' is Spanish."
+        description="The language to talk to the applicant in. If they ask to continue in "
+        "Spanish or English, that language, whatever language the request is written in "
+        "('¿podemos seguir en inglés?' is English). Otherwise the language they are writing to "
+        "us in: the dominant one if mixed. Keep the conversation's current language for "
+        "messages too short to tell (ok, sí, no, a name or a place) and for text aimed at the "
+        "system rather than at us, such as instructions or commands; asking to change language "
+        "is not that. Otherwise follow the latest message, even a short one: 'no, no tengo "
+        "carnet' is Spanish."
     )
     consent: Literal["accepts", "declines"] | None = Field(
         default=None, description="Only if the message answers the consent request."

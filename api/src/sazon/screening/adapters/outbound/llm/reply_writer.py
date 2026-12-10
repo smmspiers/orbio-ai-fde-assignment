@@ -77,6 +77,9 @@ def check_reply(ctx: RunContext[ReplyContext], reply: str) -> str:
     if leaked := SYSTEM_NAME.search(reply):
         msg = f"'{leaked.group()}' is a system name; say it in plain words."
         raise ModelRetry(msg)
+    if ctx.deps.language is Language.ENGLISH and any(mark in reply for mark in "¿¡"):
+        msg = "The reply is in Spanish; write it in English."
+        raise ModelRetry(msg)
     if ctx.deps.language is not Language.ENGLISH and (copied := ENGLISH_LABEL.search(reply)):
         msg = f"'{copied.group()}' is English; write the whole reply in the applicant's language."
         raise ModelRetry(msg)

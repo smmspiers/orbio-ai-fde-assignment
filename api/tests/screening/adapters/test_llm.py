@@ -28,6 +28,7 @@ from sazon.screening.adapters.outbound.llm.models import (
 )
 from sazon.screening.adapters.outbound.llm.prompts import reply_prompt
 from sazon.screening.adapters.outbound.llm.reply_writer import SYSTEM_NAME, LlmReplyWriter
+from sazon.screening.adapters.outbound.llm.schemas import MessageReading
 from sazon.screening.adapters.outbound.llm.summariser import LlmScreeningSummariser
 from sazon.screening.application.dto import (
     ExperienceProposal,
@@ -199,6 +200,13 @@ async def test_a_provider_outage_is_reported_as_agent_unavailable() -> None:
         await LlmMessageExtractor(model.model).extract(extraction_context("hola"))
 
 
+def test_a_request_to_change_language_sets_the_language() -> None:
+    rule = MessageReading.model_json_schema()["properties"]["language"]["description"]
+    assert "ask to continue in" in rule
+    assert "whatever language the request is written in" in rule
+    assert "asking to change language is not that" in rule
+
+
 # ── reply writer ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -221,7 +229,9 @@ async def test_the_reply_writer_is_told_what_happened_and_what_to_ask() -> None:
     assert reply == "¡Genial! ¿En qué ciudad o barrio te gustaría trabajar?"
     assert "Write in: Spanish" in model.prompt
     assert "Accepted: driver's licence, recorded as: yes" in model.prompt
-    assert model.prompt.endswith("Now: ask for which city or neighbourhood they'd work in")
+    assert model.prompt.endswith(
+        "Now, in Spanish: ask for which city or neighbourhood they'd work in"
+    )
 
 
 async def test_the_reply_writer_gets_the_approved_faq_answer() -> None:
@@ -247,6 +257,15 @@ async def test_a_reply_that_breaks_the_chat_rules_is_sent_back(bad: str) -> None
     model = Scripted(text(bad), text("Genial, ¿dónde vives?"))
     assert await LlmReplyWriter(model.model).write(reply_context()) == "Genial, ¿dónde vives?"
     assert len(model.requests) == 2
+
+
+async def test_an_english_reply_written_in_spanish_is_sent_back() -> None:
+    english = "Thanks, no experience is fine. When could you start?"
+    model = Scripted(text("Gracias, anotado. ¿Cuándo podrías empezar?"), text(english))
+    context = reply_context(language=Language.ENGLISH)
+    assert await LlmReplyWriter(model.model).write(context) == english
+    assert len(model.requests) == 2
+    assert model.prompt.splitlines()[-1].startswith("Now, in English: ")
 
 
 async def test_an_english_reply_may_use_the_plain_labels() -> None:
