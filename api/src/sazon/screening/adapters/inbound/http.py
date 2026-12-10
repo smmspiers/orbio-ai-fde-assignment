@@ -57,6 +57,7 @@ from sazon.screening.domain.outcome import (
     OutcomeKind,
 )
 from sazon.screening.domain.screening import Role
+from sazon.screening.domain.values import Country
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 
@@ -87,6 +88,12 @@ class _Schema(BaseModel):
 
 class StartScreeningBody(_Schema):
     language: Language = Language.SPANISH
+    country: Country | None = Field(
+        default=None,
+        description="Where the applicant probably is (the ad's country, or the browser's "
+        "locale), for Sofía's voice and Spanish until they say where they are. Independent of "
+        "the language: an English speaker may be in either country.",
+    )
 
 
 class ApplicantMessageBody(_Schema):
@@ -179,7 +186,9 @@ CONFLICT = {
 @router.post("", status_code=status.HTTP_201_CREATED, operation_id="startScreening")
 async def start_screening(body: StartScreeningBody, screening: UseCases) -> ScreeningTurn:
     """Open a screening. The reply is the fixed greeting: AI disclosure and consent request."""
-    result = await screening.start.execute(StartScreeningRequest(language=body.language))
+    result = await screening.start.execute(
+        StartScreeningRequest(language=body.language, country=body.country)
+    )
     return ScreeningTurn.of(result)
 
 

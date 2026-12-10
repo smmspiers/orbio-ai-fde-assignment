@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from uuid import uuid4
 
 import pytest
 
@@ -17,15 +18,18 @@ from sazon.screening.domain.screening import (
     Disqualified,
     Escalated,
     Role,
+    Screening,
     Warned,
 )
 from sazon.screening.domain.values import (
     Answer,
     Confidence,
+    Country,
     DeliveryExperience,
     DriversLicence,
     FullName,
 )
+from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 from support.screening_builders import (
     NOW,
@@ -147,6 +151,23 @@ def test_an_unlikely_number_of_years_is_checked_once(years: int, checked: bool) 
     assert first == ClarificationNeeded(Criterion.EXPERIENCE, ClarificationReason.UNLIKELY)
     second = screening.record_answer(answer, now=NOW)
     assert second == Accepted(Criterion.EXPERIENCE, Confidence.LOW, corrected=False)
+
+
+def test_where_they_say_they_are_replaces_the_guessed_country() -> None:
+    screening = Screening.start(ScreeningId(uuid4()), now=NOW, country=Country.MEXICO)
+    assert screening.country is Country.MEXICO
+    screening.give_consent(now=NOW)
+
+    screening.record_answer(madrid(), now=NOW)
+
+    assert screening.country is Country.SPAIN
+
+
+def test_a_place_outside_our_countries_keeps_the_guess() -> None:
+    screening = Screening.start(ScreeningId(uuid4()), now=NOW, country=Country.SPAIN)
+    screening.give_consent(now=NOW)
+    screening.record_answer(lisbon(), now=NOW)
+    assert screening.country is Country.SPAIN
 
 
 def test_an_invalid_answer_is_clarified_twice_then_escalated() -> None:

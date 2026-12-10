@@ -39,8 +39,10 @@ from sazon.screening.domain.values import (
     PLAUSIBLE_YEARS_EXPERIENCE,
     Answer,
     Confidence,
+    Country,
     DeliveryExperience,
     FullName,
+    Location,
     StartDate,
 )
 from sazon.shared_kernel.ids import ScreeningId
@@ -115,6 +117,9 @@ class Screening:
     id: ScreeningId
     started_at: datetime
     language: Language = Language.SPANISH
+    # Spain or Mexico, independent of the language (an English speaker may be in either):
+    # a guess from the apply link until they say where they are. None: no idea yet.
+    country: Country | None = None
     consent_given_at: datetime | None = None
     answers: dict[Criterion, Answer] = field(default_factory=dict)
     clarifications: dict[Criterion, int] = field(default_factory=dict)
@@ -128,9 +133,14 @@ class Screening:
 
     @classmethod
     def start(
-        cls, screening_id: ScreeningId, *, now: datetime, language: Language = Language.SPANISH
+        cls,
+        screening_id: ScreeningId,
+        *,
+        now: datetime,
+        language: Language = Language.SPANISH,
+        country: Country | None = None,
     ) -> Screening:
-        return cls(id=screening_id, started_at=now, language=language)
+        return cls(id=screening_id, started_at=now, language=language, country=country)
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Screening) and other.id == self.id
@@ -241,6 +251,8 @@ class Screening:
         stage = self.current_stage
         corrected = criterion in self.answers
         self.answers[criterion] = answer
+        if isinstance(answer.value, Location) and answer.value.country is not None:
+            self.country = answer.value.country  # where they said beats where we guessed
         if self.pending_clarification and self.pending_clarification.criterion is criterion:
             self.pending_clarification = None
 

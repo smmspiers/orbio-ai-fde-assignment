@@ -491,6 +491,10 @@ Each field keeps its `raw_answer` and a `confidence` so recruiters can see what 
 
 Knockout questions come first so neither side wastes time. The candidate can answer several fields in one message, and the state machine skips anything already filled.
 
+**Country and language are separate.** An applicant in Mexico or Spain may want English.
+- *Language* (Spanish or English) follows the applicant: the greeting uses the apply link's `?lang=` or the browser's language, then Sofía replies in whatever language they write or speak, and switches when asked.
+- *Country* (Spain or Mexico) decides which Spanish Sofía writes (carnet / licencia de manejo, móvil / celular) and which voice reads it. It starts as a guess, the apply link's `?country=` (the ad knows where it ran), else the device's time zone, else the browser language's region, and the answer to the first question replaces it. Asking "which language?" up front was rejected: it adds a question for everyone, and they'd switch anyway the moment they wrote in the other language.
+
 **Edge cases to cover in the doc and the evals:** stops responding (nudges at ~2h and ~24h, then abandoned at ~72h with the drop-off stage recorded); ambiguous answers (one clarification, then a best guess flagged low-confidence); switching language mid-conversation (always reply in the language of the latest message); correcting an earlier answer; asking questions (pay, vehicle, hours: answer from the FAQ, then return to the flow); off-topic or prompt-injection attempts; abusive input; opting out or asking to delete data; very short "yes/ok" answers; multiple fields in one message.
 
 **Tone:** messaging, not email. 1–2 short sentences, one question per message, warm and informal (*tú* in both Spain and Mexico), light emoji at most. The recap is the one longer message: it repeats every answer, as a single natural sentence rather than a list.

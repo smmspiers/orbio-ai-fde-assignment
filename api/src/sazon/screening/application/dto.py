@@ -37,6 +37,7 @@ from sazon.shared_kernel.language import Language
 @dataclass(frozen=True, slots=True)
 class StartScreeningRequest:
     language: Language = Language.SPANISH
+    country: Country | None = None  # a guess (the ad's country, the browser's locale)
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +238,7 @@ class ReplyContext:
     faq_answer: str | None  # None with a question: say it's passed to the recruiter
     recent_messages: tuple[Message, ...]
     language: Language
+    country: Country | None = None  # which Spanish to write: Spain's or Mexico's
     spoken: bool = False  # their message was a voice message: names may be misspelled
 
     @classmethod
@@ -258,6 +260,7 @@ class ReplyContext:
             faq_answer=faq_answer,
             recent_messages=tuple(screening.transcript[-RECENT_MESSAGES:]),
             language=screening.language,
+            country=screening.country,
             spoken=spoken,
         )
 

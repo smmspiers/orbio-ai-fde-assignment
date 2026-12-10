@@ -31,7 +31,9 @@ class StartScreening:
     async def execute(self, request: StartScreeningRequest) -> AgentReplyResult:
         now = self._clock.now()
         screening_id = self._ids.new_screening_id()
-        screening = Screening.start(screening_id, now=now, language=request.language)
+        screening = Screening.start(
+            screening_id, now=now, language=request.language, country=request.country
+        )
         greeting = self._templates.greeting(request.language)
         screening.reply(greeting, now=now)
         await self._screenings.add(screening)

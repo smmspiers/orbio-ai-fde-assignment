@@ -9,6 +9,7 @@ from sazon.screening.application.dto import (
     LocationProposal,
     SpeechRequest,
     SpokenMessage,
+    StartScreeningRequest,
 )
 from sazon.screening.application.errors import (
     NotAnAgentMessage,
@@ -17,6 +18,7 @@ from sazon.screening.application.errors import (
 )
 from sazon.screening.domain.flow import Ask
 from sazon.screening.domain.screening import Role
+from sazon.screening.domain.values import Country
 from sazon.shared_kernel.ids import ScreeningId
 from support.screening_app import EVERYTHING, ScreeningApp, extraction, proposed
 
@@ -67,6 +69,13 @@ async def test_the_greeting_is_read_in_a_spanish_voice_from_spain_by_default() -
 
     greeting = app.stored(screening_id).transcript[0].text
     assert speech == f"es/None: {greeting}".encode()
+
+
+async def test_the_greeting_follows_the_guessed_country() -> None:
+    app = ScreeningApp()
+    started = await app.start.execute(StartScreeningRequest(country=Country.MEXICO))
+    speech = await app.speak.execute(SpeechRequest(started.screening_id, 0))
+    assert speech.startswith(b"es/MX: ")
 
 
 @pytest.mark.parametrize(("place", "voice"), [("narvarte", b"es/MX"), ("vallecas", b"es/ES")])

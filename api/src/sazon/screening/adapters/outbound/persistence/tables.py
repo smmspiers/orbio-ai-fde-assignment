@@ -23,6 +23,7 @@ class ScreeningRow(SQLModel, table=True):
     version: int
     started_at: datetime = Field(sa_type=UtcDateTime)
     language: str
+    country: str | None = None  # "ES" / "MX": guessed at the start, then where they said
     stage: str  # current stage, for the dashboard and drop-off analytics
     consent_given_at: datetime | None = Field(default=None, sa_type=UtcDateTime)
     clarifications: dict[str, int] = Field(default_factory=dict, sa_type=JSON)

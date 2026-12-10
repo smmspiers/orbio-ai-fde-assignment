@@ -94,6 +94,7 @@ def screening_row(screening: Screening, *, version: int) -> ScreeningRow:
         version=version,
         started_at=screening.started_at,
         language=screening.language,
+        country=screening.country,
         stage=screening.current_stage,
         consent_given_at=screening.consent_given_at,
         clarifications={c.value: n for c, n in screening.clarifications.items()},
@@ -163,6 +164,7 @@ def to_screening(
         id=ScreeningId(row.id),
         started_at=row.started_at,
         language=Language(row.language),
+        country=Country(row.country) if row.country else None,
         consent_given_at=row.consent_given_at,
         answers={
             Criterion(a.criterion): Answer(

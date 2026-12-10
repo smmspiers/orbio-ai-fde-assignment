@@ -1317,6 +1317,14 @@
         ],
         "title": "ConversationMessage"
       },
+      "Country": {
+        "type": "string",
+        "enum": [
+          "ES",
+          "MX"
+        ],
+        "title": "Country"
+      },
       "DisqualificationReason": {
         "type": "string",
         "enum": [
@@ -1769,6 +1777,17 @@
           "language": {
             "$ref": "#/components/schemas/Language",
             "default": "es"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Country"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the applicant probably is (the ad's country, or the browser's locale), for Sof\u00eda's voice and Spanish until they say where they are. Independent of the language: an English speaker may be in either country."
           }
         },
         "additionalProperties": false,

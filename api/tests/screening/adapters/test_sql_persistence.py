@@ -21,7 +21,7 @@ from sazon.screening.application.errors import ConcurrentUpdate, ScreeningNotFou
 from sazon.screening.domain.criteria import ClarificationReason, Criterion
 from sazon.screening.domain.outcome import DisqualificationReason, OutcomeKind
 from sazon.screening.domain.screening import ERASED_TEXT, Screening
-from sazon.screening.domain.values import Answer, DeliveryExperience
+from sazon.screening.domain.values import Answer, Country, DeliveryExperience
 from sazon.shared_kernel.ids import ScreeningId
 from sazon.shared_kernel.language import Language
 from support.screening_builders import NOW, fully_answered, licence, name, new_screening
@@ -76,10 +76,14 @@ async def test_the_migrations_build_exactly_the_tables_the_models_describe(
 
 
 async def test_a_new_screening_round_trips(screenings: SqlScreeningRepository) -> None:
-    screening = Screening.start(ScreeningId(uuid4()), now=NOW, language=Language.ENGLISH)
+    screening = Screening.start(
+        ScreeningId(uuid4()), now=NOW, language=Language.ENGLISH, country=Country.MEXICO
+    )
     screening.reply("hello", now=NOW)
     await screenings.add(screening)
-    assert_same_state(await screenings.get(screening.id), screening)
+    loaded = await screenings.get(screening.id)
+    assert_same_state(loaded, screening)
+    assert loaded.country is Country.MEXICO
 
 
 async def test_every_kind_of_answer_and_the_outcome_round_trip(

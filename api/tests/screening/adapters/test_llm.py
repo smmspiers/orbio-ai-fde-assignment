@@ -51,6 +51,7 @@ from sazon.screening.domain.screening import Accepted, ClarificationNeeded, Scre
 from sazon.screening.domain.values import (
     Answer,
     Confidence,
+    Country,
     SchedulePreference,
     Shift,
 )
@@ -400,6 +401,22 @@ def test_a_spoken_answer_other_than_a_name_is_not_spelled_back() -> None:
     effects = (Accepted(Criterion.DRIVERS_LICENCE, Confidence.HIGH, corrected=False),)
     prompt = reply_prompt(ReplyContext.of(screening, effects, spoken=True))
     assert "spell it back" not in prompt
+
+
+@pytest.mark.parametrize(
+    ("language", "country", "writes"),
+    [
+        (Language.SPANISH, Country.MEXICO, "Write in: Spanish as spoken in Mexico"),
+        (Language.SPANISH, Country.SPAIN, "Write in: Spanish as spoken in Spain"),
+        (Language.SPANISH, None, "Write in: Spanish\n"),
+        (Language.ENGLISH, Country.MEXICO, "Write in: English\n"),
+    ],
+)
+def test_replies_are_written_in_the_language_and_the_countrys_spanish(
+    language: Language, country: Country | None, writes: str
+) -> None:
+    screening = Screening.start(new_screening().id, now=NOW, language=language, country=country)
+    assert writes in reply_prompt(ReplyContext.of(screening, ()))
 
 
 # ── summariser ───────────────────────────────────────────────────────────────────────────────

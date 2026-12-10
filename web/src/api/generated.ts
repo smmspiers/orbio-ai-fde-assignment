@@ -186,6 +186,14 @@ export interface Conversation {
   messages: ConversationMessage[];
 }
 
+export type Country = typeof Country[keyof typeof Country];
+
+
+export const Country = {
+  ES: 'ES',
+  MX: 'MX',
+} as const;
+
 export type DisqualificationReason = typeof DisqualificationReason[keyof typeof DisqualificationReason];
 
 
@@ -303,6 +311,8 @@ export interface SpokenTurn {
 
 export interface StartScreeningBody {
   language?: Language;
+  /** Where the applicant probably is (the ad's country, or the browser's locale), for Sofía's voice and Spanish until they say where they are. Independent of the language: an English speaker may be in either country. */
+  country?: Country | null;
 }
 
 export interface VoiceSupport {

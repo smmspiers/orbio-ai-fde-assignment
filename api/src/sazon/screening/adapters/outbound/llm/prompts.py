@@ -40,6 +40,7 @@ from sazon.screening.domain.values import (
     Answer,
     AnswerValue,
     Availability,
+    Country,
     DeliveryExperience,
     DriversLicence,
     FullName,
@@ -176,6 +177,14 @@ LANGUAGE_NAMES: Mapping[Language, str] = {
     Language.ENGLISH: "English",
 }
 
+# Which Spanish to write, once we know (or have guessed) where the applicant is. English is the
+# same either way.
+SPANISH_OF: Mapping[Country, str] = {
+    Country.SPAIN: "Spanish as spoken in Spain (carnet de conducir, móvil)",
+    Country.MEXICO: "Spanish as spoken in Mexico (licencia de manejo, celular, colonia; ustedes, "
+    "never vosotros)",
+}
+
 
 # ── user prompts ─────────────────────────────────────────────────────────────────────────────
 
@@ -210,7 +219,7 @@ def extraction_prompt(context: ExtractionContext) -> str:
 
 def reply_prompt(context: ReplyContext) -> str:
     parts = [
-        f"Write in: {LANGUAGE_NAMES[context.language]}",
+        f"Write in: {_writing_in(context.language, context.country)}",
         _section("Recent conversation", _transcript_lines(context.recent_messages)),
         _section(
             "What happened this turn",
@@ -257,6 +266,12 @@ def _what_was_asked(action: NextAction) -> str:
             return "to confirm the recap of their answers is correct"
         case Close():
             return "nothing: the screening has ended"
+
+
+def _writing_in(language: Language, country: Country | None) -> str:
+    if language is Language.SPANISH and country is not None:
+        return SPANISH_OF[country]
+    return LANGUAGE_NAMES[language]
 
 
 def _what_to_do(action: NextAction) -> str:
