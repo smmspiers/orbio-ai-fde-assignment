@@ -1,7 +1,10 @@
 import { Link, Route, Routes } from "react-router";
+import { AnalyticsPage } from "./recruiter/AnalyticsPage.tsx";
+import { CandidatePage } from "./recruiter/CandidatePage.tsx";
+import { CandidatesPage } from "./recruiter/CandidatesPage.tsx";
+import { RecruiterLayout } from "./recruiter/RecruiterLayout.tsx";
 import { ApplyPage } from "./routes/ApplyPage.tsx";
 import { ChatPage } from "./routes/ChatPage.tsx";
-import { RecruiterPage } from "./routes/RecruiterPage.tsx";
 
 export function App() {
   return (
@@ -9,7 +12,11 @@ export function App() {
       <Route path="/" element={<Home />} />
       <Route path="/apply" element={<ApplyPage />} />
       <Route path="/apply/:screeningId" element={<ChatPage />} />
-      <Route path="/recruiter" element={<RecruiterPage />} />
+      <Route path="/recruiter" element={<RecruiterLayout />}>
+        <Route index element={<CandidatesPage />} />
+        <Route path="candidates/:candidateId" element={<CandidatePage />} />
+        <Route path="analytics" element={<AnalyticsPage />} />
+      </Route>
     </Routes>
   );
 }
