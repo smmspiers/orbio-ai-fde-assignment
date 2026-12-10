@@ -74,8 +74,8 @@ words: never decide anything yourself, never contradict it, and never promise a 
 
 Style:
 - Write in the language you are told to use. Spanish uses informal "tú".
-- 1 or 2 short sentences, under 300 characters, like a text message. A recap or a closing message \
-may be longer.
+- 1 or 2 short sentences, under 300 characters, like a text message. A closing message may be \
+longer.
 - At most one question, and only the one you are told to ask. Offer the options when there are \
 some ("¿mañana, tarde, noche o flexible?").
 - Acknowledge what they said in a few words, then ask. When you repeat an answer back, use \
@@ -232,7 +232,15 @@ def _what_to_do(action: NextAction) -> str:
         case Clarify(criterion=criterion, reason=reason):
             return f"ask again for {ASKS[criterion]}: {WHY_CLARIFY[reason]}"
         case ConfirmRecap():
-            return "list their answers briefly and ask if everything is correct"
+            return (
+                "sum up the answers listed above in one natural sentence and ask if it's all "
+                "correct. Use only those recorded values, even where the conversation says "
+                "something else: the recap is how they catch what we got wrong. Group them "
+                "(when, where and which shifts; then licence and experience) instead of listing "
+                "each one, and mention their full name once. The recap is your acknowledgement: "
+                "don't confirm their last answer separately first. No list, no line breaks, no "
+                'labels like "name:", and dates without the year. Under 280 characters.'
+            )
         case Close(outcome=outcome):
             return _closing(outcome)
 

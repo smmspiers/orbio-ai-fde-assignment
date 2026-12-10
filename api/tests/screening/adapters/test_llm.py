@@ -40,6 +40,7 @@ from sazon.screening.application.dto import (
 )
 from sazon.screening.application.errors import AgentUnavailable
 from sazon.screening.domain.criteria import ClarificationReason, Criterion
+from sazon.screening.domain.flow import ConfirmRecap
 from sazon.screening.domain.screening import Accepted, ClarificationNeeded, Screening
 from sazon.screening.domain.values import Answer, Confidence, SchedulePreference, Shift
 from sazon.shared_kernel.language import Language
@@ -254,6 +255,35 @@ async def test_an_english_reply_may_use_the_plain_labels() -> None:
     context = reply_context(language=Language.ENGLISH)
     assert await LlmReplyWriter(model.model).write(context) == reply
     assert len(model.requests) == 1
+
+
+SHORT_RECAP = (
+    "Ana García López: jornada completa de noche en Vallecas desde el martes 15 de diciembre, "
+    "con carnet y 2 años en Glovo. ¿Está todo bien?"
+)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Perfecto, Ana, esto es lo que tengo anotado: " + "jornada completa, " * 15 + "¿Todo bien?",
+        "Esto es lo que tengo:\nNombre: Ana García López\nTurno: noche\n¿Está todo correcto?",
+    ],
+    ids=["too long", "a list"],
+)
+async def test_a_long_or_listed_recap_is_sent_back(bad: str) -> None:
+    model = Scripted(text(bad), text(SHORT_RECAP))
+    context = reply_context(next_action=ConfirmRecap())
+    assert await LlmReplyWriter(model.model).write(context) == SHORT_RECAP
+    assert len(model.requests) == 2
+
+
+async def test_the_recap_is_asked_for_as_one_natural_sentence() -> None:
+    model = Scripted(text(SHORT_RECAP))
+    await LlmReplyWriter(model.model).write(reply_context(next_action=ConfirmRecap()))
+    assert "sum up the answers listed above in one natural sentence" in model.prompt
+    assert "Use only those recorded values" in model.prompt
+    assert "Their answers, for the recap" in model.prompt
 
 
 async def test_a_reply_outage_is_reported_as_agent_unavailable() -> None:
