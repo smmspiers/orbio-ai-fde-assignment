@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import {
   getGetConversationQueryKey,
   useEraseApplicantData,
@@ -20,6 +20,7 @@ export const POLL_MS = 15_000;
 export function ChatPage() {
   const { screeningId = "" } = useParams();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useState<"unavailable" | "erased" | null>(null);
@@ -129,9 +130,22 @@ export function ChatPage() {
         </p>
       )}
       {ended ? (
-        <p className="border-t border-gray-200 bg-white p-4 text-center text-sm text-gray-600">
-          {strings.ended}
-        </p>
+        <div className="flex flex-col items-center gap-2 border-t border-gray-200 bg-white p-4 text-sm text-gray-600">
+          <p>{strings.ended}</p>
+          {/* This device forgets the finished screening and starts a fresh one. Fine for the web
+              demo; on WhatsApp the phone number identifies the applicant, so re-applying would
+              be a recruiting policy (e.g. after six months), not a button. */}
+          <button
+            type="button"
+            className="font-medium text-emerald-700 underline"
+            onClick={() => {
+              rememberedScreening.forget();
+              navigate(`/apply?lang=${current.language}`);
+            }}
+          >
+            {strings.newApplication}
+          </button>
+        </div>
       ) : (
         <Composer
           disabled={pending !== null}

@@ -129,6 +129,32 @@ test("an ended screening can't be written to, in the conversation's language", a
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 });
 
+test("a finished chat can start another application, in its language", async () => {
+  localStorage.setItem("sazon.screeningId", ID);
+  const NEXT = "0193c6b0-0000-7000-8000-000000000002";
+  const requests = fakeApi({
+    [`GET /api/screenings/${ID}`]: () => ({
+      status: 200,
+      body: conversation({ outcome: "qualified", stage: "recap", language: "en" }),
+    }),
+    "POST /api/screenings": () => ({
+      status: 201,
+      body: { screeningId: NEXT, reply: GREETING, stage: "consent", outcome: null },
+    }),
+    [`GET /api/screenings/${NEXT}`]: () => ({
+      status: 200,
+      body: conversation({ screeningId: NEXT }),
+    }),
+  });
+
+  renderAt(`/apply/${ID}`);
+  await userEvent.click(await screen.findByRole("button", { name: "Start another application" }));
+
+  expect(await screen.findByRole("textbox")).toBeInTheDocument();
+  expect(requests.find((r) => r.method === "POST")?.body).toEqual({ language: "en" });
+  expect(localStorage.getItem("sazon.screeningId")).toBe(NEXT);
+});
+
 test("the applicant can erase their data", async () => {
   localStorage.setItem("sazon.screeningId", ID);
   const requests = fakeApi({

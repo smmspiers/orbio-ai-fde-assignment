@@ -16,6 +16,7 @@ export const STRINGS = {
     unavailable: "El chat no está disponible ahora mismo. Inténtalo más tarde.",
     notFound: "No encontramos esta conversación.",
     startAgain: "Empezar de nuevo",
+    newApplication: "Empezar otra solicitud",
     erase: "Borrar mis datos",
     eraseConfirm:
       "¿Borrar tus datos? Se cerrará la conversación y eliminaremos tus respuestas. No se puede deshacer.",
@@ -35,6 +36,7 @@ export const STRINGS = {
     unavailable: "The chat isn't available right now. Please try again later.",
     notFound: "We couldn't find this conversation.",
     startAgain: "Start again",
+    newApplication: "Start another application",
     erase: "Delete my data",
     eraseConfirm:
       "Delete your data? The conversation will end and your answers will be removed. This can't be undone.",
