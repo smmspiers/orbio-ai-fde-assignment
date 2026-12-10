@@ -133,6 +133,13 @@ These numbers are estimates. The eval harness will log real token usage per conv
    - cost
 4. Choose the **cheapest model that meets the quality bar**. Expected result: Haiku 5.5 for conversation turns and summaries, with Sonnet 5.5 as backup or used when a conversation gets complicated (repeated clarifications, frustrated candidate). The model comparison table becomes a slide in the presentation.
 
+### Using the eval without fooling ourselves
+- **Correctness is the bar; tone is a signal.** The outcome, the recorded fields and the rule-break checks are exact, so a failure there is a bug. The tone judge is another LLM: one run of the same conversation can score 2 and the next 4. Its scores show trends across many runs, and its comments point at things to read, but on its own it isn't a reason to change the agent.
+- **Measure the noise before claiming a fix.** Run each scenario several times (`--repeat 3`). A change counts as better only if it beats the spread between repeats. A single run over ~20 conversations proves little.
+- **Held-out scenarios.** The scenarios tagged `held-out` are never used to decide what to fix. They only check for regressions, so they show whether a fix generalises or just fits the scenario that prompted it.
+- **Prefer checks and structure over prompt rules.** When a failure can be checked (length, a list in the recap, the wrong language's punctuation), the reply goes back to the model with the reason. When it's about the flow (two questions in one), the flow changes. A new sentence in the prompt is the last resort, because long rule lists conflict and get followed less reliably.
+- **Known limits.** The applicant is simulated, so real applicants will be messier. Rare failures (about 1 in 15 runs) need many runs to see, and the recap is the backstop for extraction misses: it shows only the recorded values, so the applicant can catch a wrong one before it reaches a recruiter.
+
 *Honesty note for the presentation:* the AI tool used to build this is made by one of the vendors being compared. The eval exists partly so the model choice rests on measured results.
 
 ## 3. Backend architecture: strict hexagonal + DDD

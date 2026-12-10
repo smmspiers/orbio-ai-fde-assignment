@@ -108,4 +108,9 @@ async def test_a_run_produces_a_report(tmp_path: Path) -> None:
 def test_the_catalogue() -> None:
     ids = [s.id for s in catalogue.SCENARIOS]
     assert len(ids) == len(set(ids)) >= 18
-    assert {s.id for s in catalogue.select("knockout")} == {"no-licence", "outside-area"}
+    assert {s.id for s in catalogue.select("knockout")} == {
+        "no-licence",
+        "outside-area",
+        "licence-expired",
+    }
+    assert len(catalogue.select("held-out")) == 4

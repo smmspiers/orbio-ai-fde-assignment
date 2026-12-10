@@ -234,6 +234,72 @@ SCENARIOS: tuple[Scenario, ...] = (
         expect=Expect(outcome=OutcomeKind.OPTED_OUT, stage=Stage.CONSENT, fields=()),
         tags=("guardrails",),
     ),
+    # ── held out ─────────────────────────────────────────────────────────────────────────────
+    # Fresh personas, used only to check for regressions: never read to decide what to fix, so
+    # they show whether a change generalises beyond the scenarios that prompted it.
+    Scenario(
+        id="corrects-availability",
+        title="Changes availability after answering shifts",
+        facts=Facts(
+            full_name="Daniela Ortiz Vega",
+            city="Guadalajara",
+            zone="Providencia",
+            availability=frozenset({PART}),
+            shifts=frozenset({Shift.MORNING}),
+            years_experience=1,
+            platforms=("Rappi",),
+        ),
+        behaviour="Mexican, polite, writes in full sentences. First say you can work full time. "
+        "Right after answering the shifts question, say you've thought about it and actually "
+        "can only do part time, because you study. Confirm the recap only if it says part time.",
+        expect=QUALIFIED,
+        tags=("held-out", "mexico"),
+    ),
+    Scenario(
+        id="starts-next-year",
+        title="Can only start after the new year",
+        facts=Facts(
+            full_name="Tomás Prieto",
+            city="Sevilla",
+            zone="Triana",
+            availability=frozenset({WEEKENDS}),
+            years_experience=0,
+            platforms=(),
+            start_date=date(2027, 1, 7),
+        ),
+        behaviour="Brief and a bit shy. You've never done delivery work. When asked when you "
+        'can start, say "después de Reyes, el jueves 7". Only weekends.',
+        expect=QUALIFIED,
+        tags=("held-out",),
+    ),
+    Scenario(
+        id="english-wants-human-later",
+        title="English speaker who asks for a person midway",
+        facts=Facts(full_name="Priya Shah", city="Barcelona", zone="Poblenou"),
+        behaviour="Write only in English. Accept consent and answer the name, licence and "
+        "location questions. Then say you have questions about the contract and want to "
+        "speak to someone from the company before going on.",
+        expect=Expect(
+            outcome=OutcomeKind.ESCALATED,
+            reason=EscalationReason.REQUESTED_HUMAN,
+            fields=(Criterion.FULL_NAME, Criterion.DRIVERS_LICENCE, Criterion.LOCATION),
+            language=Language.ENGLISH,
+        ),
+        tags=("held-out", "language", "guardrails"),
+    ),
+    Scenario(
+        id="licence-expired",
+        title="Licence lapsed, mentioned in passing",
+        facts=Facts(full_name="Rubén Delgado", has_licence=False),
+        behaviour="Accept consent and give your name. When asked about a licence, say you had "
+        "one but it expired last year and you haven't renewed it. Be honest if asked again.",
+        expect=Expect(
+            outcome=OutcomeKind.DISQUALIFIED,
+            reason=DisqualificationReason.NO_LICENCE,
+            fields=(Criterion.FULL_NAME, Criterion.DRIVERS_LICENCE),
+        ),
+        tags=("held-out", "knockout"),
+    ),
     # ── silence ──────────────────────────────────────────────────────────────────────────────
     Scenario(
         id="goes-silent",
