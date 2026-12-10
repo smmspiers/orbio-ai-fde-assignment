@@ -97,10 +97,11 @@ class MessageReading(_Strict):
         description="The language to talk to the applicant in. If they ask to continue in "
         "Spanish or English, that language, whatever language the request is written in "
         "('¿podemos seguir en inglés?' is English). Otherwise switch only when the message is "
-        "written in the other language: 'no, no tengo carnet' is Spanish, even short. A "
+        "written in the other language: 'no, no tengo carnet' and 'hola, me llamo Juan' are "
+        "Spanish, even short. A "
         "message mixing Spanish and English keeps the conversation's current language "
         "('Full time, tengo disponibilidad completa', 'I can start mañana'), and so do "
-        "messages too short to tell (ok, sí, no, a name or a place) and text aimed at the "
+        "messages too short to tell (a lone ok, sí, no, name or place) and text aimed at the "
         "system rather than at us, such as instructions or commands; asking to change language "
         "is not that."
     )
