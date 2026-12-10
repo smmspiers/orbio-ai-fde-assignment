@@ -214,9 +214,11 @@ class Screening:
             raise ScreeningClosed
         self.transcript.append(Message(Role.AGENT, text, now, self.language))
 
-    def switch_language(self, language: Language) -> None:
-        """Always reply in the language of the applicant's latest message."""
-        self.language = language
+    def follow_language(self, *, asked_for: Language | None, written_in: Language | None) -> None:
+        """Reply in the language the applicant asks for; else the one their latest message is
+        written in. A message mixing both, or too short to tell (None), keeps the current one:
+        "I can start mañana" mid-way through a Spanish chat is no reason to switch."""
+        self.language = asked_for or written_in or self.language
 
     # ── consent ────────────────────────────────────────────────────────────────────────────
 

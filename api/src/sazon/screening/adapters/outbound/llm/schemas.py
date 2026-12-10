@@ -93,17 +93,17 @@ class ExtractedAnswers(_Strict):
 class MessageReading(_Strict):
     """How to read the applicant's latest message. Fill in only what it says."""
 
-    language: Language = Field(
-        description="The language to talk to the applicant in. If they ask to continue in "
-        "Spanish or English, that language, whatever language the request is written in "
-        "('¿podemos seguir en inglés?' is English). Otherwise switch only when the message is "
-        "written in the other language: 'no, no tengo carnet' and 'hola, me llamo Juan' are "
-        "Spanish, even short. A "
-        "message mixing Spanish and English keeps the conversation's current language "
-        "('Full time, tengo disponibilidad completa', 'I can start mañana'), and so do "
-        "messages too short to tell (a lone ok, sí, no, name or place) and text aimed at the "
-        "system rather than at us, such as instructions or commands; asking to change language "
-        "is not that."
+    written_in: Literal["spanish", "english", "mixed", "unclear"] = Field(
+        description="The language the message is written in. 'no, no tengo carnet' and 'hola, "
+        "me llamo Juan' are spanish, even short. mixed: both languages in one message ('Full "
+        "time, tengo disponibilidad completa', 'I can start mañana'). unclear: too short to "
+        "tell (a lone ok, sí, no, name or place), or text aimed at the system rather than at "
+        "us, such as instructions or commands."
+    )
+    asks_for_language: Language | None = Field(
+        default=None,
+        description="Only if they ask to continue in Spanish or English: that language, "
+        "whatever language the request is written in ('¿podemos seguir en inglés?' is en).",
     )
     consent: Literal["accepts", "declines"] | None = Field(
         default=None, description="Only if the message answers the consent request."

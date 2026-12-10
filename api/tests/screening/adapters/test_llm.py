@@ -115,7 +115,7 @@ async def test_the_extractor_turns_the_models_reading_into_proposals() -> None:
     says = "Sí, tengo carnet. Llevo 2 años y medio en Glovo y puedo empezar en dos semanas"
     model = Scripted(
         output(
-            language="es",
+            written_in="spanish",
             answers={
                 "drivers_licence": {"quote": "Sí, tengo carnet", "value": True},
                 "experience": {
@@ -132,7 +132,7 @@ async def test_the_extractor_turns_the_models_reading_into_proposals() -> None:
     )
     extraction = await LlmMessageExtractor(model.model).extract(extraction_context(says))
 
-    assert extraction.language is Language.SPANISH
+    assert extraction.written_in is Language.SPANISH
     assert extraction.answers == (
         ProposedAnswer(LicenceProposal(held=True), "Sí, tengo carnet"),
         ProposedAnswer(ExperienceProposal(2.5, ("Glovo",)), "Llevo 2 años y medio en Glovo"),
@@ -146,12 +146,12 @@ async def test_the_extractor_turns_the_models_reading_into_proposals() -> None:
 
 async def test_the_extractor_reads_the_apps_and_years_apart() -> None:
     apps = {"platforms": {"quote": "Glovo y Rappi", "value": ["Glovo", "Rappi"]}}
-    model = Scripted(output(language="es", answers=apps))
+    model = Scripted(output(written_in="spanish", answers=apps))
     extraction = await LlmMessageExtractor(model.model).extract(extraction_context("Glovo y Rappi"))
     assert extraction.platforms == PlatformsProposal(("Glovo", "Rappi"), "Glovo y Rappi")
 
     years_only = {"experience": {"quote": "2 años", "value": {"years": 2}}}
-    model = Scripted(output(language="es", answers=years_only))
+    model = Scripted(output(written_in="spanish", answers=years_only))
     extraction = await LlmMessageExtractor(model.model).extract(extraction_context("2 años"))
     assert extraction.answers[0].proposal == ExperienceProposal(2, None)
 
@@ -159,7 +159,7 @@ async def test_the_extractor_reads_the_apps_and_years_apart() -> None:
 async def test_the_extractor_reads_consent_intent_and_questions() -> None:
     model = Scripted(
         output(
-            language="en",
+            written_in="english",
             consent="declines",
             question="how much do you pay?",
             wants_to_stop=True,
@@ -174,7 +174,7 @@ async def test_the_extractor_reads_consent_intent_and_questions() -> None:
 
 
 async def test_the_extractor_is_told_what_was_asked_today_and_the_conversation() -> None:
-    model = Scripted(output(language="es"))
+    model = Scripted(output(written_in="spanish"))
     await LlmMessageExtractor(model.model).extract(extraction_context("sí"))
 
     prompt = model.prompt
@@ -189,7 +189,8 @@ async def test_a_quote_the_applicant_never_wrote_is_sent_back_to_the_model() -> 
     invented = {"drivers_licence": {"quote": "tengo licencia B", "value": True}}
     verbatim = {"drivers_licence": {"quote": "¡SÍ, tengo!", "value": True}}
     model = Scripted(
-        output(language="es", answers=invented), output(language="es", answers=verbatim)
+        output(written_in="spanish", answers=invented),
+        output(written_in="spanish", answers=verbatim),
     )
 
     extraction = await LlmMessageExtractor(model.model).extract(extraction_context("sí, tengo"))
@@ -201,7 +202,9 @@ async def test_a_quote_the_applicant_never_wrote_is_sent_back_to_the_model() -> 
 async def test_a_name_not_written_as_in_the_message_is_sent_back_to_the_model() -> None:
     garbled = {"full_name": {"quote": "soy Sofia Rossi", "value": "Sofia Rossi','unsure':false}},"}}
     clean = {"full_name": {"quote": "soy Sofia Rossi", "value": "Sofia Rossi"}}
-    model = Scripted(output(language="es", answers=garbled), output(language="es", answers=clean))
+    model = Scripted(
+        output(written_in="spanish", answers=garbled), output(written_in="spanish", answers=clean)
+    )
 
     extraction = await LlmMessageExtractor(model.model).extract(
         extraction_context("soy Sofia Rossi")
@@ -212,7 +215,7 @@ async def test_a_name_not_written_as_in_the_message_is_sent_back_to_the_model() 
 
 
 async def test_an_extraction_that_never_validates_is_an_outage() -> None:
-    invented = output(language="es", answers={"full_name": {"quote": "Ana", "value": "Ana"}})
+    invented = output(written_in="spanish", answers={"full_name": {"quote": "Ana", "value": "Ana"}})
     model = Scripted(invented, invented, invented)
     with pytest.raises(AgentUnavailable):
         await LlmMessageExtractor(model.model).extract(extraction_context("hola"))
@@ -224,12 +227,12 @@ async def test_a_provider_outage_is_reported_as_agent_unavailable() -> None:
         await LlmMessageExtractor(model.model).extract(extraction_context("hola"))
 
 
-def test_a_request_to_change_language_sets_the_language() -> None:
-    rule = MessageReading.model_json_schema()["properties"]["language"]["description"]
-    assert "ask to continue in" in rule
-    assert "whatever language the request is written in" in rule
-    assert "asking to change language is not that" in rule
-    assert "mixing Spanish and English keeps the conversation's current language" in rule
+def test_the_model_says_what_a_message_is_written_in_and_code_decides() -> None:
+    fields = MessageReading.model_json_schema()["properties"]
+    assert "I can start mañana" in fields["written_in"]["description"]
+    assert (
+        "whatever language the request is written in" in fields["asks_for_language"]["description"]
+    )
 
 
 # ── reply writer ─────────────────────────────────────────────────────────────────────────────

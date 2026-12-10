@@ -209,7 +209,8 @@ class ExtractionContext:
 class Extraction:
     """What the applicant's message says, as data. The use case decides what to do with it."""
 
-    language: Language
+    written_in: Language | None  # None: mixed, or too short to tell
+    asks_for_language: Language | None = None  # "¿podemos seguir en inglés?"
     gives_consent: bool | None = None  # True accepts, False declines, None: not about consent
     answers: tuple[ProposedAnswer, ...] = ()
     platforms: PlatformsProposal | None = None  # answers the follow-up to experience

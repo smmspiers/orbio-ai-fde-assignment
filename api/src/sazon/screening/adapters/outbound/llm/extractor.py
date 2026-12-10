@@ -25,6 +25,7 @@ from sazon.screening.application.dto import (
     StartDateProposal,
 )
 from sazon.screening.domain.values import Confidence
+from sazon.shared_kernel.language import Language
 
 type ExtractionAgent = Agent[ExtractionContext, MessageReading]
 
@@ -46,6 +47,15 @@ class LlmMessageExtractor:
     async def extract(self, context: ExtractionContext) -> Extraction:
         reading = await run(self._agent, extraction_prompt(context), deps=context)
         return to_extraction(reading)
+
+
+# Mixed or unclear: no language of its own, so the conversation keeps the one it has.
+WRITTEN_IN = {
+    "spanish": Language.SPANISH,
+    "english": Language.ENGLISH,
+    "mixed": None,
+    "unclear": None,
+}
 
 
 def _quotes_are_verbatim(
@@ -89,7 +99,8 @@ def to_extraction(reading: MessageReading) -> Extraction:
         answers.append(_proposed(StartDateProposal(found.start_date.value), found.start_date))
 
     return Extraction(
-        language=reading.language,
+        written_in=WRITTEN_IN[reading.written_in],
+        asks_for_language=reading.asks_for_language,
         gives_consent={"accepts": True, "declines": False, None: None}[reading.consent],
         answers=tuple(answers),
         platforms=None

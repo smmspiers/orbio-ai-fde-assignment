@@ -245,9 +245,9 @@ def message(applicant: Applicant, action: NextAction) -> tuple[str, Extraction]:
                     "mx": "No, gracias, prefiero que no",
                     "en": "No thanks, I'd rather not",
                 }[r]
-                return text, Extraction(language=lang, gives_consent=False)
+                return text, Extraction(written_in=lang, gives_consent=False)
             text = {"es": "Sí, acepto", "mx": "Sí, claro, acepto", "en": "Yes, that's fine"}[r]
-            return text, Extraction(language=lang, gives_consent=True)
+            return text, Extraction(written_in=lang, gives_consent=True)
         case Ask(criterion=Criterion.FULL_NAME):
             text = {"es": f"Me llamo {a.full_name}", "mx": f"Soy {a.full_name}",
                     "en": f"I'm {a.full_name}"}[r]  # fmt: skip
@@ -256,7 +256,7 @@ def message(applicant: Applicant, action: NextAction) -> tuple[str, Extraction]:
             text = {"es": "Antes de seguir, ¿puedo hablar con una persona de RRHH?",
                     "mx": "¿Me puede atender una persona, por favor?",
                     "en": "Could I speak to a person from the team first?"}[r]  # fmt: skip
-            return text, Extraction(language=lang, wants_human=True)
+            return text, Extraction(written_in=lang, wants_human=True)
         case Ask(criterion=Criterion.DRIVERS_LICENCE):
             if a.has_licence:
                 text = {"es": "Sí, tengo el B desde hace años", "mx": "Sí, tengo licencia vigente",
@@ -286,7 +286,7 @@ def message(applicant: Applicant, action: NextAction) -> tuple[str, Extraction]:
             return _answer(a, text, proposal, Criterion.EXPERIENCE)
         case AskPlatforms():
             text = " y ".join(a.platforms) if r != "en" else " and ".join(a.platforms)
-            return text, Extraction(language=lang, platforms=PlatformsProposal(a.platforms, text))
+            return text, Extraction(written_in=lang, platforms=PlatformsProposal(a.platforms, text))
         case Ask(criterion=Criterion.START_DATE):
             on = a.start_date()
             day_name = WEEKDAYS["en" if r == "en" else "es"][on.weekday()]
@@ -299,7 +299,7 @@ def message(applicant: Applicant, action: NextAction) -> tuple[str, Extraction]:
         case ConfirmRecap():
             text = {"es": "Sí, todo correcto", "mx": "Sí, todo bien, gracias",
                     "en": "Yes, all correct"}[r]  # fmt: skip
-            return text, Extraction(language=lang, confirms_recap=True)
+            return text, Extraction(written_in=lang, confirms_recap=True)
         case _:
             msg = f"the demo script has no answer to {action}"
             raise ValueError(msg)
@@ -333,4 +333,4 @@ def _answer(
     if unsure:
         text = HEDGE[a.region] + text[0].lower() + text[1:]
     answer = ProposedAnswer(proposal, text, Confidence.LOW if unsure else Confidence.HIGH)
-    return text, Extraction(language=a.language, answers=(answer,))
+    return text, Extraction(written_in=a.language, answers=(answer,))

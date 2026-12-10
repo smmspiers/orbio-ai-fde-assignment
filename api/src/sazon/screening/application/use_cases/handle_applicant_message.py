@@ -104,7 +104,9 @@ class HandleApplicantMessage:
                 ExtractionContext.of(screening, message.text, today=today, spoken=message.spoken)
             )
             effects = self._apply(screening, extraction)
-            screening.switch_language(extraction.language)
+            screening.follow_language(
+                asked_for=extraction.asks_for_language, written_in=extraction.written_in
+            )
             faq_answer = (
                 self._knowledge.answer(extraction.question) if extraction.question else None
             )

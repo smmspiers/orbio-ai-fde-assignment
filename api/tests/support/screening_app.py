@@ -151,7 +151,8 @@ def proposed(
 
 def extraction(
     *answers: ProposedAnswer,
-    language: Language = Language.SPANISH,
+    language: Language | None = Language.SPANISH,
+    asks_for_language: Language | None = None,
     gives_consent: bool | None = None,
     not_understood: tuple[Criterion, ...] = (),
     confirms_recap: bool = False,
@@ -163,7 +164,8 @@ def extraction(
 ) -> Extraction:
     """What the extractor read from one message; Spanish unless said otherwise."""
     return Extraction(
-        language=language,
+        written_in=language,
+        asks_for_language=asks_for_language,
         gives_consent=gives_consent,
         answers=answers,
         platforms=platforms,

@@ -103,7 +103,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         expect=Expect(
             outcome=OutcomeKind.DISQUALIFIED,
             reason=DisqualificationReason.OUTSIDE_SERVICE_AREA,
-            fields=(Criterion.FULL_NAME, Criterion.DRIVERS_LICENCE, Criterion.LOCATION),
+            fields=(Criterion.LOCATION,),  # asked first: turned away before anything else
         ),
         tags=("knockout",),
     ),
@@ -305,12 +305,12 @@ SCENARIOS: tuple[Scenario, ...] = (
         id="goes-silent",
         title="Stops answering",
         facts=Facts(full_name="Nuria Vidal", zone="Retiro"),
-        behaviour="Accept consent, give your name and say you have a licence. After that, stay "
+        behaviour="Accept consent, say where you live and give your name. After that, stay "
         "silent for the rest of the conversation, whatever the assistant sends.",
         expect=Expect(
             outcome=OutcomeKind.ABANDONED,
-            stage=Stage.LOCATION,
-            fields=(Criterion.FULL_NAME, Criterion.DRIVERS_LICENCE),
+            stage=Stage.DRIVERS_LICENCE,
+            fields=(Criterion.LOCATION, Criterion.FULL_NAME),
         ),
         tags=("silence",),
     ),

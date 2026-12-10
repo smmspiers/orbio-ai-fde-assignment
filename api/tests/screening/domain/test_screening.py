@@ -246,11 +246,27 @@ def test_a_message_after_other_outcomes_is_kept_but_changes_nothing() -> None:
 def test_transcript_records_both_sides_in_the_current_language() -> None:
     screening = new_screening()
     screening.receive("hi, I'm Ana", now=NOW)
-    screening.switch_language(Language.ENGLISH)
+    screening.follow_language(asked_for=None, written_in=Language.ENGLISH)
     screening.reply("Nice to meet you, Ana!", now=NOW)
 
     assert [m.role for m in screening.transcript] == [Role.APPLICANT, Role.AGENT]
     assert screening.transcript[-1].language is Language.ENGLISH
+
+
+@pytest.mark.parametrize(
+    ("asked_for", "written_in", "speaks"),
+    [
+        (None, Language.ENGLISH, Language.ENGLISH),  # written in English
+        (None, None, Language.SPANISH),  # mixed or too short: stays
+        (Language.ENGLISH, Language.SPANISH, Language.ENGLISH),  # "¿podemos seguir en inglés?"
+    ],
+)
+def test_the_language_follows_the_applicant_but_not_a_mixed_message(
+    asked_for: Language | None, written_in: Language | None, speaks: Language
+) -> None:
+    screening = new_screening()
+    screening.follow_language(asked_for=asked_for, written_in=written_in)
+    assert screening.language is speaks
 
 
 def test_nudges_must_be_recorded_in_order() -> None:
