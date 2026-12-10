@@ -48,5 +48,6 @@ class ClarificationReason(StrEnum):
     UNKNOWN_PLACE = "unknown_place"
     NO_OPTION_CHOSEN = "no_option_chosen"
     OUT_OF_RANGE = "out_of_range"
+    UNLIKELY = "unlikely"  # possible but surprising ("fifty" for fifteen): check it once
     DATE_IN_PAST = "date_in_past"
     DATE_TOO_FAR = "date_too_far"

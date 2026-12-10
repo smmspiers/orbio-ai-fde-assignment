@@ -152,6 +152,8 @@ WHY_CLARIFY: Mapping[ClarificationReason, str] = {
     ClarificationReason.NO_OPTION_CHOSEN: "no option was chosen; offer the options",
     ClarificationReason.OUT_OF_RANGE: "the number doesn't look right; ask for an approximate "
     "number",
+    ClarificationReason.UNLIKELY: "that's a lot; repeat the number back and ask them to confirm "
+    "or correct it",
     ClarificationReason.DATE_IN_PAST: "that date has already passed",
     ClarificationReason.DATE_TOO_FAR: "that date is too far away; ask for a closer date",
 }
@@ -178,6 +180,20 @@ LANGUAGE_NAMES: Mapping[Language, str] = {
 # ── user prompts ─────────────────────────────────────────────────────────────────────────────
 
 
+SPOKEN_NOTE = (
+    "The latest message was spoken and transcribed automatically, so words may be misheard, "
+    "especially names, apps and places. Read a near-sound-alike as what was surely meant "
+    'and mark that answer unsure. Common ones: "Delivery" or "Deliverú" for Deliveroo '
+    'when asked about apps, "Lobo" for Glovo, "Uber its" for Uber Eats, "Chambury" for '
+    "Chamberí."
+)
+
+SPOKEN_NAME = (
+    "Their name came from a voice message, so the spelling may be wrong: spell it back exactly "
+    "as recorded and say they can type it if it isn't right."
+)
+
+
 def extraction_prompt(context: ExtractionContext) -> str:
     return "\n\n".join(
         [
@@ -186,6 +202,7 @@ def extraction_prompt(context: ExtractionContext) -> str:
             f"What the assistant just asked: {_what_was_asked(context.next_action)}",
             _section("Answers already given", _answer_lines(context.answers)),
             _section("Recent conversation", _transcript_lines(context.recent_messages[:-1])),
+            *([SPOKEN_NOTE] if context.spoken else []),
             f"<latest_message>\n{context.applicant_message}\n</latest_message>",
         ]
     )
@@ -200,6 +217,10 @@ def reply_prompt(context: ReplyContext) -> str:
             [_effect(e, context.answers) for e in context.effects] or ["Nothing."],
         ),
     ]
+    if context.spoken and any(
+        isinstance(e, Accepted) and e.criterion is Criterion.FULL_NAME for e in context.effects
+    ):
+        parts.append(SPOKEN_NAME)
     if context.question is not None:
         answer = context.faq_answer or "(none: say you'll pass it to the recruiter)"
         parts.append(f"They asked: {context.question}\nApproved answer: {answer}")

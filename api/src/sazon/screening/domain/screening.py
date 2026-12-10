@@ -36,6 +36,7 @@ from sazon.screening.domain.outcome import (
     OutcomeKind,
 )
 from sazon.screening.domain.values import (
+    PLAUSIBLE_YEARS_EXPERIENCE,
     Answer,
     Confidence,
     DeliveryExperience,
@@ -345,6 +346,11 @@ class Screening:
             return ClarificationReason.AMBIGUOUS
         if isinstance(answer.value, FullName) and not answer.value.has_surname:
             return ClarificationReason.MISSING_SURNAME
+        if (
+            isinstance(answer.value, DeliveryExperience)
+            and answer.value.years > PLAUSIBLE_YEARS_EXPERIENCE
+        ):
+            return ClarificationReason.UNLIKELY
         return None
 
     def _ask_to_clarify(

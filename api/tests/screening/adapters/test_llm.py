@@ -48,7 +48,12 @@ from sazon.screening.application.errors import AgentUnavailable
 from sazon.screening.domain.criteria import ClarificationReason, Criterion
 from sazon.screening.domain.flow import ConfirmRecap, next_action
 from sazon.screening.domain.screening import Accepted, ClarificationNeeded, Screening
-from sazon.screening.domain.values import Answer, Confidence, SchedulePreference, Shift
+from sazon.screening.domain.values import (
+    Answer,
+    Confidence,
+    SchedulePreference,
+    Shift,
+)
 from sazon.shared_kernel.language import Language
 from support.screening_builders import NOW, licence, name, new_screening
 
@@ -373,6 +378,25 @@ def test_closing_and_clarifying_prompts_carry_the_reason() -> None:
         ReplyContext.of(new_screening(), (ClarificationNeeded(Criterion.FULL_NAME, reason),))
     )
     assert "Not accepted: name (we need at least one surname too)" in clarify
+
+
+@pytest.mark.parametrize("spoken", [True, False])
+def test_a_name_heard_in_a_voice_message_is_spelled_back(*, spoken: bool) -> None:
+    screening = new_screening()
+    screening.record_answer(name("Samuel Spiers"), now=NOW)
+    effects = (Accepted(Criterion.FULL_NAME, Confidence.HIGH, corrected=False),)
+
+    prompt = reply_prompt(ReplyContext.of(screening, effects, spoken=spoken))
+
+    assert ("spell it back exactly as recorded" in prompt) is spoken
+
+
+def test_a_spoken_answer_other_than_a_name_is_not_spelled_back() -> None:
+    screening = new_screening()
+    screening.record_answer(licence(), now=NOW)
+    effects = (Accepted(Criterion.DRIVERS_LICENCE, Confidence.HIGH, corrected=False),)
+    prompt = reply_prompt(ReplyContext.of(screening, effects, spoken=True))
+    assert "spell it back" not in prompt
 
 
 # ── summariser ───────────────────────────────────────────────────────────────────────────────

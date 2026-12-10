@@ -19,6 +19,7 @@ MAX_NAME_LENGTH = 120
 # María-José, O'Brien (straight or curly apostrophe), Ma. Guadalupe
 _NAME_PUNCTUATION = frozenset(" -'.\u2019")
 MAX_YEARS_EXPERIENCE = 60
+PLAUSIBLE_YEARS_EXPERIENCE = 30  # beyond this, check the number once before recording it
 HIRING_HORIZON = timedelta(days=180)
 
 

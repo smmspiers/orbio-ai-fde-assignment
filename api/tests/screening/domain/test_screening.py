@@ -19,7 +19,13 @@ from sazon.screening.domain.screening import (
     Role,
     Warned,
 )
-from sazon.screening.domain.values import Answer, Confidence, DriversLicence, FullName
+from sazon.screening.domain.values import (
+    Answer,
+    Confidence,
+    DeliveryExperience,
+    DriversLicence,
+    FullName,
+)
 from sazon.shared_kernel.language import Language
 from support.screening_builders import (
     NOW,
@@ -124,6 +130,22 @@ def test_a_name_without_a_surname_is_asked_about_once() -> None:
     assert first == ClarificationNeeded(Criterion.FULL_NAME, ClarificationReason.MISSING_SURNAME)
     second = screening.record_answer(name("Ana"), now=NOW)
     assert second == Accepted(Criterion.FULL_NAME, Confidence.LOW, corrected=False)
+
+
+@pytest.mark.parametrize(("years", "checked"), [(30, False), (31, True), (50, True)])
+def test_an_unlikely_number_of_years_is_checked_once(years: int, checked: bool) -> None:
+    """ "Fifty" may be "fifteen" misheard, or a typo: ask once, then keep it, flagged."""
+    screening = new_screening()
+    answer = Answer(DeliveryExperience(years, ("Deliveroo",)), raw_quote=f"{years} years")
+
+    first = screening.record_answer(answer, now=NOW)
+
+    if not checked:
+        assert first == Accepted(Criterion.EXPERIENCE, Confidence.HIGH, corrected=False)
+        return
+    assert first == ClarificationNeeded(Criterion.EXPERIENCE, ClarificationReason.UNLIKELY)
+    second = screening.record_answer(answer, now=NOW)
+    assert second == Accepted(Criterion.EXPERIENCE, Confidence.LOW, corrected=False)
 
 
 def test_an_invalid_answer_is_clarified_twice_then_escalated() -> None:
