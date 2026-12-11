@@ -1,10 +1,10 @@
-"""Scheduler inbound adapter: a DBOS cron workflow that runs ``SendDueNudges`` (APPROACH.md §3.9).
+"""Scheduler inbound adapter: a DBOS cron workflow that runs ``SendDueNudges``.
 
-Every few minutes DBOS starts ``nudge_sweep`` with a workflow ID derived from the scheduled
-time, so each tick runs once even with several processes sharing the database. The sweep runs as
-a single DBOS **step**: once it has finished, recovering the workflow after a crash won't run it
-again. A crash *during* the sweep re-runs it, which is safe because ``SendDueNudges`` is
-idempotent (numbered, version-checked nudges; claim, then send).
+See architecture.md §3.9. Every few minutes DBOS starts ``nudge_sweep`` with a workflow ID derived
+from the scheduled time, so each tick runs once even with several processes sharing the database.
+The sweep runs as a single DBOS **step**: once it has finished, recovering the workflow after a
+crash won't run it again. A crash *during* the sweep re-runs it, which is safe because
+``SendDueNudges`` is idempotent (numbered, version-checked nudges; claim, then send).
 
 DBOS stores a schedule's ``context`` in its database, so the use case can't travel through it.
 ``bootstrap`` hands it over with ``schedules(...)``, which also returns the schedule to apply at

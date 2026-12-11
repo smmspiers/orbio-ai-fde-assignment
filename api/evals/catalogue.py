@@ -1,4 +1,4 @@
-"""The scenario set (APPROACH.md §2c and §5): happy paths, knockouts, messy answers, guardrails,
+"""The scenario set (architecture.md §2c and §5): happy paths, knockouts, messy answers, guardrails,
 silence. Ids are stable; tags select groups (``--scenarios knockout,guardrails``).
 """
 

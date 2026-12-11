@@ -1,6 +1,6 @@
 """``CandidatePipeline`` → Recruitment: the one adapter that crosses between the contexts.
 
-It is the anti-corruption layer (APPROACH.md §3.2): it translates Screening's
+It is the anti-corruption layer (architecture.md §3.2): it translates Screening's
 ``QualifiedApplicant`` into Recruitment's ``CreateCandidateRequest`` and calls Recruitment's
 inbound ports, so neither domain knows about the other. Recruitment's repository joins
 Screening's open unit of work, so the candidate is created in the same transaction that qualifies

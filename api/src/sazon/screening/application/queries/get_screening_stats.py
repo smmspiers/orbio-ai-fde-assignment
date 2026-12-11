@@ -1,4 +1,4 @@
-"""GetScreeningStats: the analytics page (APPROACH.md §8, bonus 3).
+"""GetScreeningStats: the analytics page (architecture.md §6).
 
 Completion rate, drop-off by stage, time to a decision and outcomes by city, plus how often a
 nudge brings a silent applicant back: the numbers that show whether the agent fixes the

@@ -6,7 +6,7 @@ Sessions come from SQLAlchemy's ``async_scoped_session``, scoped to the running 
 (``make_sessions``): one request, one task, one session. Every repository call runs in
 ``transaction(sessions)``: its own transaction, committed when the call returns. Inside a
 ``SqlUnitOfWork``, the call is in the same task, so it gets the unit of work's session and joins
-its transaction instead, whichever context the repository belongs to (APPROACH.md §3.5a).
+its transaction instead, whichever context the repository belongs to (architecture.md §3.5a).
 """
 
 from asyncio import current_task

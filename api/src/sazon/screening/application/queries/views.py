@@ -1,7 +1,7 @@
 """Views for the Screening queries: the applicant's conversation, and analytics (the raw counts
 the read model returns, and the stats built on them).
 
-Analytics is counting, not a bounded context (APPROACH.md §3.2): no aggregates, no rules. The
+Analytics is counting, not a bounded context (architecture.md §3.2): no aggregates, no rules. The
 read model does the ``GROUP BY``s; ``GetScreeningStats`` turns the counts into rates and a funnel.
 """
 

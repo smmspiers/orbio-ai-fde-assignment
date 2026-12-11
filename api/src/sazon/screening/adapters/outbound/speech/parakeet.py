@@ -24,7 +24,7 @@ QUIET = 1e-3  # peak amplitude below which a recording is silence: Parakeet isn'
 class ParakeetSpeechToText:
     """``SpeechToText`` with Parakeet TDT 0.6B v3 (int8) on ONNX Runtime's CPU provider.
 
-    Measured on short Spanish, Mexican, Spanglish and English answers (APPROACH.md, section
+    Measured on short Spanish, Mexican, Spanglish and English answers (architecture.md, section
     6): about 55 ms per 3 s clip on a laptop CPU, after a 0.4 s load at startup.
     """
 

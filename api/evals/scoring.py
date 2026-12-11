@@ -110,7 +110,7 @@ def matches(criterion: Criterion, value: object, facts: Facts) -> bool:
 
 
 def rule_breaks(conversation: Conversation) -> list[str]:
-    """The chat rules (APPROACH.md §5) on the agent's written replies; templates are exempt."""
+    """The chat rules (architecture.md §5) on the agent's written replies; templates are exempt."""
     breaks = []
     for number, turn in enumerate(t for t in conversation.turns if t.kind == "reply"):
         if turn.text.count("?") > 1:

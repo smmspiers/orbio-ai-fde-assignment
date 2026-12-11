@@ -1,7 +1,7 @@
 # Grupo Sazón — AI candidate screening agent
 
 Monorepo: a Python API (`api/`, uv workspace) and a React web app (`web/`, pnpm workspace).
-Architecture and design decisions: [APPROACH.md](APPROACH.md).
+Architecture and design decisions: [docs/architecture.md](docs/architecture.md).
 
 ## Prerequisites
 
@@ -77,6 +77,6 @@ pnpm db:migrate
 ## Layout
 
 ```
-api/     FastAPI + SQLModel + PydanticAI + DBOS, hexagonal + DDD (see APPROACH.md §3.7)
+api/     FastAPI + SQLModel + PydanticAI + DBOS, hexagonal + DDD (see docs/architecture.md §3.7)
 web/     React 19 + TypeScript 7 + Vite 8 + Tailwind 4 + TanStack Query
 ```

@@ -1,6 +1,6 @@
 """Optional LLM judge for tone (``--judge-model``): the one thing code can't check.
 
-Scores the agent's side of a conversation 1-5 against the tone rules in APPROACH.md §5.
+Scores the agent's side of a conversation 1-5 against the tone rules in architecture.md §5.
 """
 
 from pydantic import BaseModel, Field

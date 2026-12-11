@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # How often the re-engagement sweep runs (cron; a sixth leading field means seconds).
     nudge_sweep_schedule: str = "*/5 * * * *"
     # PydanticAI model strings, e.g. "anthropic:claude-haiku-5-5", "openai:...", "ollama:...".
-    # The final choice is made by the eval harness (APPROACH.md §2c). Each agent can override
+    # The final choice is made by the eval harness (architecture.md §2c). Each agent can override
     # the default; the fallback is tried when the primary provider fails.
     llm_model: str = "anthropic:claude-haiku-5-5"
     llm_extraction_model: str | None = None

@@ -62,7 +62,7 @@ class UnitOfWork(Protocol):
     repository and pipeline calls made inside join it; leaving without ``commit()`` rolls back.
 
     Only for the two writes that span both aggregates, so a qualified applicant can never miss
-    the recruiters' queue and an erasure can never be half done (APPROACH.md §3.5a): qualifying
+    the recruiters' queue and an erasure can never be half done (architecture.md §3.5a): qualifying
     (save the screening, create the candidate) and erasure (both). Everything else changes one
     screening, and the repository's own transaction is enough.
     """

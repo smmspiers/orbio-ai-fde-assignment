@@ -1,6 +1,6 @@
 """DBOS durable execution: workflow checkpoints and cron schedules stored in a database.
 
-DBOS replaces an in-process scheduler (APPROACH.md §3.9). It runs on SQLite for the build and
+DBOS replaces an in-process scheduler (architecture.md §3.9). It runs on SQLite for the build and
 on Postgres in production. The code is the same; only ``SAZON_DBOS_SYSTEM_DATABASE_URL`` changes.
 
 Scheduled runs are at-least-once, each keyed by a deterministic workflow ID derived from its

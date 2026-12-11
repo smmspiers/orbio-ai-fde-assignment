@@ -1,4 +1,4 @@
-"""HandleApplicantMessage: one conversational turn, extract → apply → reply (APPROACH.md §3.5).
+"""HandleApplicantMessage: one conversational turn, extract → apply → reply (architecture.md §3.5).
 
 1. The applicant's message is saved first, so their words are never lost.
 2. **Extract** (LLM call 1): the extractor reads the message into data. It changes nothing.

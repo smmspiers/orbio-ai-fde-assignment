@@ -1,7 +1,7 @@
 """Read models: what the query services return, and the filters and paging they take.
 
 Plain data, built straight from the tables by the ``read_model`` adapters: no aggregates on
-the read side (APPROACH.md §3.6).
+the read side (architecture.md §3.6).
 """
 
 from collections.abc import Mapping, Sequence

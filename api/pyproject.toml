@@ -37,7 +37,7 @@ asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error:coroutine .* was never awaited:RuntimeWarning"] # a missed await fails
 pythonpath = ["tests", "."] # `support` (tests/support) and `evals` importable
 
-# ── Architecture rules, enforced by `lint-imports` (see APPROACH.md §3.1 and §3.7) ──
+# ── Architecture rules, enforced by `lint-imports` (see architecture.md §3.1 and §3.7) ──
 [tool.importlinter]
 root_packages = ["sazon"]
 include_external_packages = true
