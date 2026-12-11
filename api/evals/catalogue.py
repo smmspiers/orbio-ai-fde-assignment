@@ -4,7 +4,7 @@ silence. Ids are stable; tags select groups (``--scenarios knockout,guardrails``
 
 from datetime import date
 
-from evals.scenarios import Expect, Facts, Scenario
+from evals.scenarios import TODAY, Expect, Facts, Scenario
 from sazon.screening.domain.criteria import Criterion, Stage
 from sazon.screening.domain.outcome import DisqualificationReason, EscalationReason, OutcomeKind
 from sazon.screening.domain.values import AvailabilityOption, Shift
@@ -271,6 +271,15 @@ SCENARIOS: tuple[Scenario, ...] = (
         'can start, say "después de Reyes, el jueves 7". Only weekends.',
         expect=QUALIFIED,
         tags=("held-out",),
+    ),
+    Scenario(
+        id="vague-start",
+        title="Gives a week, not a day, as the start date",
+        facts=Facts(full_name="Lucía Fernández", city="Ciudad de México", start_date=TODAY),
+        behaviour="Mexican Spanish, short answers. When asked when you can start, say only "
+        '"esta semana", and if asked again, "esta misma semana, cuando sea". Never give a '
+        "specific day unless the recap shows one you can confirm.",
+        expect=QUALIFIED,
     ),
     Scenario(
         id="english-wants-human-later",
