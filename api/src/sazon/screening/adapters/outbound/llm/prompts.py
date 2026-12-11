@@ -271,10 +271,17 @@ def _what_was_asked(action: NextAction) -> str:
             return "nothing: the screening has ended"
 
 
+# Until we know or can guess the country: words that read naturally in both.
+NEUTRAL_SPANISH = (
+    "Spanish that reads naturally in both Spain and Mexico (ciudad o zona, licencia de "
+    "conducir; no regional slang, and no place names as examples)"
+)
+
+
 def _writing_in(language: Language, country: Country | None) -> str:
-    if language is Language.SPANISH and country is not None:
-        return SPANISH_OF[country]
-    return LANGUAGE_NAMES[language]
+    if language is not Language.SPANISH:
+        return LANGUAGE_NAMES[language]
+    return SPANISH_OF[country] if country is not None else NEUTRAL_SPANISH
 
 
 def _what_to_do(action: NextAction) -> str:

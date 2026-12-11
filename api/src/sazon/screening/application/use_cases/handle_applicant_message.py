@@ -75,6 +75,11 @@ logger = logging.getLogger(__name__)
 
 ERASURE_WORDS = frozenset({"borrar", "delete"})
 
+# The transcriber guesses a clip's language from its sounds, which says little about a few words
+# that are mostly a name: "Uber Eats" said in Spanish came back as English "Uber it's". So a voice
+# message this short only switches the language when the applicant asks for it.
+SPOKEN_WORDS_TO_SWITCH = 4
+
 
 class HandleApplicantMessage:
     def __init__(
@@ -116,8 +121,10 @@ class HandleApplicantMessage:
             extraction = await self._extractor.extract(
                 ExtractionContext.of(screening, message.text, today=today, spoken=message.spoken)
             )
+            short_clip = message.spoken and len(message.text.split()) < SPOKEN_WORDS_TO_SWITCH
             screening.follow_language(
-                asked_for=extraction.asks_for_language, written_in=extraction.written_in
+                asked_for=extraction.asks_for_language,
+                written_in=None if short_clip else extraction.written_in,
             )
             if extraction.wants_data_deleted:
                 return await self._check_erasure(screening)

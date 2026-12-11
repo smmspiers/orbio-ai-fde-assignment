@@ -411,7 +411,7 @@ def test_a_spoken_answer_other_than_a_name_is_not_spelled_back() -> None:
     [
         (Language.SPANISH, Country.MEXICO, "Write in: Spanish as spoken in Mexico"),
         (Language.SPANISH, Country.SPAIN, "Write in: Spanish as spoken in Spain"),
-        (Language.SPANISH, None, "Write in: Spanish\n"),
+        (Language.SPANISH, None, "Write in: Spanish that reads naturally in both Spain and Mexico"),
         (Language.ENGLISH, Country.MEXICO, "Write in: English\n"),
     ],
 )

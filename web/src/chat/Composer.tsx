@@ -88,7 +88,8 @@ export function Composer({ disabled, strings, onSend, onSendVoice, onRecord }: P
         {offerMic ? (
           <button
             type="button"
-            disabled={disabled}
+            disabled={disabled || recorder.state === "starting"}
+            aria-busy={recorder.state === "starting"}
             onClick={() => {
               onRecord?.();
               void recorder.start();

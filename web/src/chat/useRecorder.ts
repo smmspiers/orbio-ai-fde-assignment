@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { untilSoundArrives } from "./microphone.ts";
 import { toWav } from "./wav.ts";
 
 /** The API's limit: a chat answer, not a speech. */
 export const MAX_SECONDS = 60;
 
-export type RecorderState = "idle" | "recording" | "denied";
+export type RecorderState = "idle" | "starting" | "recording" | "denied";
 
 /** Records from the microphone. ``stop`` resolves to a 16 kHz mono WAV, ``cancel`` to nothing;
  * recording stops by itself at the API's limit and calls ``onLimit`` with the WAV. */
@@ -31,10 +32,13 @@ export function useRecorder(onLimit: (wav: Blob) => void) {
   useEffect(() => () => release(recorder.current), []); // leaving the page stops the microphone
 
   async function start() {
+    setState("starting");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });
+      // "Recording" shows only once the microphone is live, so the applicant's first words count.
+      await untilSoundArrives(stream);
       const media = new MediaRecorder(stream);
       chunks.current = [];
       media.ondataavailable = (event) => chunks.current.push(event.data);
