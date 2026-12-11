@@ -50,7 +50,7 @@ Each answer keeps the candidate's **exact words** and a **confidence**. **One cl
 | **Answers by voice** | Handled like text. A spoken name is spelled back to check. |
 | **Injection / abuse** | One redirect or calm warning; abuse then ends and is flagged. Outcomes live in code, so talk can't change them. |
 | **Wants a person / stuck** | Escalate with the conversation so far. |
-| **Wants data deleted** | "Delete my data" erases answers and transcript (GDPR / LFPDPPP), keeping outcome, stage and timings. |
+| **Wants data deleted** | "Delete my data", confirmed with BORRAR, erases answers and transcript (GDPR / LFPDPPP), keeping outcome, stage and timings. |
 
 ## 5. Outcomes
 

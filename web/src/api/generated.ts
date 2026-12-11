@@ -300,6 +300,8 @@ export interface ScreeningTurn {
   stage: Stage;
   /** Set once the screening has ended. */
   outcome: OutcomeKind | null;
+  /** The applicant confirmed erasure: their data is gone. */
+  erased: boolean;
 }
 
 /**

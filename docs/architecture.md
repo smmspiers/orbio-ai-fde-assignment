@@ -243,7 +243,7 @@ The stages, edge cases, outcomes and tone are in [process-design.md](process-des
 1. **Multi-language and code-switching** (section 5).
 2. **Tests and evals:** domain and use-case tests with in-memory fakes, adapter tests on SQLite and `TestModel`, scenario evals (section 2c).
 3. **Re-engagement and analytics:** nudges in the applicant's quiet hours, then abandoned with the drop-off stage; completion, drop-off, durations and outcomes by city on the dashboard.
-4. **Guardrails:** the model can't change state, so an injected instruction can only produce a proposal the code rejects. Abuse goes to a person, opt-out ends the screening, applicants can erase their data.
+4. **Guardrails:** the model can't change state, so an injected instruction can only produce a proposal the code rejects. Abuse goes to a person and opt-out ends the screening. Erasure, asked for in the chat, needs a one-word confirmation checked in code, so a misread message can never delete anything.
 5. **Voice** (below).
 6. **Design only:** deployment and scaling to 10K a week (section 7).
 

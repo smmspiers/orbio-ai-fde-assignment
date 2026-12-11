@@ -77,6 +77,7 @@ def test_starting_a_screening_returns_the_greeting(client: TestClient) -> None:
         "reply": "greeting[es]",
         "stage": "consent",
         "outcome": None,
+        "erased": False,
     }
 
 
@@ -114,6 +115,7 @@ def test_a_message_gets_the_agents_reply_and_the_new_stage(
         "reply": "reply[es]: Ask",
         "stage": "location",
         "outcome": None,
+        "erased": False,
     }
     stored = screening_app.stored(ScreeningId(UUID(screening_id)))
     assert stored.transcript[1].text == "¡sí!"

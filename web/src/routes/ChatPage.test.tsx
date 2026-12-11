@@ -302,6 +302,30 @@ test("the applicant can erase their data", async () => {
   expect(localStorage.getItem("sazon.screeningId")).toBeNull();
 });
 
+test("confirming erasure in the chat erases, like the button", async () => {
+  localStorage.setItem("sazon.screeningId", ID);
+  fakeApi({
+    [`GET /api/screenings/${ID}`]: () => ({ status: 200, body: conversation() }),
+    [`POST /api/screenings/${ID}/messages`]: () => ({
+      status: 200,
+      body: {
+        screeningId: ID,
+        reply: "Hecho",
+        stage: "consent",
+        outcome: "opted_out",
+        erased: true,
+      },
+    }),
+  });
+  const user = userEvent.setup();
+  renderAt(`/apply/${ID}`);
+
+  await user.type(await screen.findByRole("textbox"), "BORRAR{Enter}");
+
+  expect(await screen.findByText(/Tus datos se han borrado/)).toBeInTheDocument();
+  expect(localStorage.getItem("sazon.screeningId")).toBeNull();
+});
+
 test("an unknown screening offers to start again", async () => {
   fakeApi({ [`GET /api/screenings/${ID}`]: () => ({ status: 404 }) });
   renderAt(`/apply/${ID}`);

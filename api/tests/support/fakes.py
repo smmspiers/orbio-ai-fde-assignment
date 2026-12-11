@@ -178,6 +178,12 @@ class FakeTemplates:
     def agent_unavailable(self, language: Language) -> str:
         return f"unavailable[{language}]"
 
+    def erasure_check(self, language: Language) -> str:
+        return f"reply BORRAR or DELETE to erase[{language}]"
+
+    def erased(self, language: Language) -> str:
+        return f"erased[{language}]"
+
 
 class RecordingMessenger:
     def __init__(self) -> None:

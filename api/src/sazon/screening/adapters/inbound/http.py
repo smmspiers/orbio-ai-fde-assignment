@@ -107,6 +107,7 @@ class ScreeningTurn(_Schema):
     reply: str
     stage: Stage
     outcome: OutcomeKind | None = Field(description="Set once the screening has ended.")
+    erased: bool = Field(description="The applicant confirmed erasure: their data is gone.")
 
     @classmethod
     def of(cls, result: AgentReplyResult) -> ScreeningTurn:
@@ -115,6 +116,7 @@ class ScreeningTurn(_Schema):
             reply=result.reply,
             stage=result.stage,
             outcome=result.outcome,
+            erased=result.erased,
         )
 
 

@@ -62,6 +62,7 @@ export function ChatPage() {
       {
         onSuccess: async (response) => {
           const status: number = response.status;
+          if (response.status === 200 && response.data.erased) return erased();
           if (status === 503) setNotice("unavailable");
           if (status !== 200 && status !== 409) setFailed({ text }); // 409: it ended; the refresh shows it
           await refresh();
@@ -87,6 +88,7 @@ export function ChatPage() {
       {
         onSuccess: async (response) => {
           const status: number = response.status;
+          if (response.status === 200 && response.data.turn.erased) return erased();
           // Nothing heard: nothing to retry, say it again. Any other 422 is a bad recording.
           if (status === 422 && heardNothing(response.data)) setNotice("notHeard");
           else if (status !== 200 && status !== 409) setFailed({ wav });
@@ -129,13 +131,18 @@ export function ChatPage() {
       { screeningId },
       {
         onSuccess: async (response) => {
-          if (response.status !== 204) return;
-          rememberedScreening.forget();
-          setNotice("erased");
-          await refresh();
+          if (response.status === 204) await erased();
         },
       },
     );
+  }
+
+  /** Erased by the button or by confirming in the chat: this device forgets the screening. */
+  async function erased() {
+    rememberedScreening.forget();
+    setPending(null);
+    setNotice("erased");
+    await refresh();
   }
 
   /** A fresh screening on this device. The web demo's way to apply again; on WhatsApp the phone

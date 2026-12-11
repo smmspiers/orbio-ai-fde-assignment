@@ -111,6 +111,7 @@ def to_extraction(reading: MessageReading) -> Extraction:
         question=reading.question,
         wants_human=reading.wants_human,
         wants_to_stop=reading.wants_to_stop,
+        wants_data_deleted=reading.wants_data_deleted,
         abusive=reading.abusive,
     )
 

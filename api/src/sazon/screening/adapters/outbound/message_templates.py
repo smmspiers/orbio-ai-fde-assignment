@@ -20,10 +20,18 @@ class TemplatesConfig(BaseModel):
     greeting: InEveryLanguage
     nudges: dict[int, InEveryLanguage]
     agent_unavailable: InEveryLanguage
+    erasure_check: InEveryLanguage
+    erased: InEveryLanguage
 
     @model_validator(mode="after")
     def _complete(self) -> TemplatesConfig:
-        texts = [self.greeting, self.agent_unavailable, *self.nudges.values()]
+        texts = [
+            self.greeting,
+            self.agent_unavailable,
+            self.erasure_check,
+            self.erased,
+            *self.nudges.values(),
+        ]
         if any(set(text) != set(Language) for text in texts):
             msg = f"every template needs all of: {', '.join(Language)}"
             raise ValueError(msg)
@@ -52,3 +60,9 @@ class YamlMessageTemplates:
 
     def agent_unavailable(self, language: Language) -> str:
         return self._config.agent_unavailable[language]
+
+    def erasure_check(self, language: Language) -> str:
+        return self._config.erasure_check[language]
+
+    def erased(self, language: Language) -> str:
+        return self._config.erased[language]

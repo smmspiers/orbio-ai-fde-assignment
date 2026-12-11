@@ -74,7 +74,7 @@ Then open:
 - **Voice**: applicants record answers and listen to Sofía, transcribed and spoken on our own servers (Parakeet and Piper). Names heard by voice are spelled back for checking.
 - **Re-engagement**: nudges after 2 and 24 hours of silence, never between 21:00 and 09:00 in the applicant's time zone; abandoned after 72 hours, with the drop-off stage recorded.
 - **Analytics**: completion rate, drop-off by stage, time to complete, outcomes by city.
-- **Guardrails**: the model can't change state, so prompt injection gets nowhere; abuse goes to a person; GDPR consent first; applicants can opt out or erase their data.
+- **Guardrails**: the model can't change state, so prompt injection gets nowhere; abuse goes to a person; GDPR consent first; applicants can opt out, or erase their data with a button or by asking in the chat (confirmed with one word, checked in code).
 - **FAQ**: pay, vehicle, hours and similar questions answered from approved text, then back to the screening.
 - **Tests and evals**: 351 API and 33 web tests, plus 23 simulated-applicant scenarios against the real model.
 - **Scaling design**: [docs/architecture.md §7](docs/architecture.md#7-scaling-10k-a-week--one-conversation-a-minute).
@@ -120,7 +120,6 @@ pnpm eval --scenarios spanglish,outside-area --repeat 3
 
 ## What I'd do differently, or next
 
-- **A typed "delete my data" only opts out.** Erasure happens through the button in the chat; the agent should offer or trigger it too.
 - **The FAQ is keyword matching**, fine for a dozen topics. A larger knowledge base would move to retrieval (RAG) behind the same port.
 - **Sofía doesn't offer interview slots.** Recruiters book interviews from the dashboard; the agent could offer slots to qualified applicants.
 - **No sentiment detection.** Frustration shows up only as abuse or a request for a person.

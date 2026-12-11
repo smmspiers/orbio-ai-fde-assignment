@@ -22,3 +22,17 @@ nudges:
 agent_unavailable:
   es: Perdona, he tenido un problema técnico. ¿Me lo puedes enviar otra vez?
   en: Sorry, I had a technical problem. Could you send that again?
+
+# A typed or spoken request to delete their data is confirmed with one word, checked in code, so
+# a misread message can never erase anything. The confirmation is sent but not stored.
+erasure_check:
+  es: >-
+    ¿Quieres que borremos todos tus datos de esta solicitud? No se puede deshacer. Si es así,
+    responde BORRAR.
+  en: >-
+    Do you want us to delete all your data from this application? It can't be undone. If so,
+    reply DELETE.
+
+erased:
+  es: Hecho, hemos borrado tus datos. Gracias por tu interés en Grupo Sazón.
+  en: Done, your data has been deleted. Thanks for your interest in Grupo Sazón.

@@ -159,6 +159,7 @@ def extraction(
     question: str | None = None,
     wants_human: bool = False,
     wants_to_stop: bool = False,
+    wants_data_deleted: bool = False,
     abusive: bool = False,
     platforms: PlatformsProposal | None = None,
 ) -> Extraction:
@@ -174,6 +175,7 @@ def extraction(
         question=question,
         wants_human=wants_human,
         wants_to_stop=wants_to_stop,
+        wants_data_deleted=wants_data_deleted,
         abusive=abusive,
     )
 

@@ -11,9 +11,17 @@
 
 If either LLM call fails, nothing the turn did is kept except the applicant's message, and they
 get a fixed reply asking them to send it again.
+
+Erasure takes two messages. When the extractor reads a request to delete their data, the reply is
+a fixed one asking them to answer with one word (BORRAR or DELETE). That word, checked here with
+no LLM involved, erases the screening and any candidate together. A misread message can only
+produce the question, never the erasure.
 """
 
 import logging
+import re
+import unicodedata
+from dataclasses import replace
 
 from sazon.screening.application.dto import (
     AgentReplyResult,
@@ -61,8 +69,11 @@ from sazon.screening.domain.values import (
     StartDate,
 )
 from sazon.shared_kernel.ids import ScreeningId
+from sazon.shared_kernel.language import Language
 
 logger = logging.getLogger(__name__)
+
+ERASURE_WORDS = frozenset({"borrar", "delete"})
 
 
 class HandleApplicantMessage:
@@ -82,7 +93,7 @@ class HandleApplicantMessage:
     ) -> None:
         self._screenings = screenings
         self._candidates = candidates
-        self._uow = uow  # only for qualifying: the screening and its new candidate together
+        self._uow = uow  # qualifying and erasure: the screening and its candidate together
         self._clock = clock
         self._extractor = extractor
         self._reply_writer = reply_writer
@@ -96,6 +107,8 @@ class HandleApplicantMessage:
         screening = await self._screenings.get(message.screening_id)
         screening.receive(message.text, now=self._clock.now())
         await self._screenings.save(screening)
+        if self._confirms_erasure(screening, message.text):
+            return await self._erase(screening)
 
         was_qualified = _is_qualified(screening)
         today = self._clock.now().date()
@@ -103,10 +116,12 @@ class HandleApplicantMessage:
             extraction = await self._extractor.extract(
                 ExtractionContext.of(screening, message.text, today=today, spoken=message.spoken)
             )
-            effects = self._apply(screening, extraction)
             screening.follow_language(
                 asked_for=extraction.asks_for_language, written_in=extraction.written_in
             )
+            if extraction.wants_data_deleted:
+                return await self._check_erasure(screening)
+            effects = self._apply(screening, extraction)
             faq_answer = (
                 self._knowledge.answer(extraction.question) if extraction.question else None
             )
@@ -135,6 +150,32 @@ class HandleApplicantMessage:
         else:
             await self._screenings.save(screening)
         return _result(screening, reply)
+
+    # ── erasure: asked by the extractor, confirmed by a word ───────────────────────────────
+
+    async def _check_erasure(self, screening: Screening) -> AgentReplyResult:
+        """Nothing else in the message is applied: they may be about to erase it all."""
+        reply = self._templates.erasure_check(screening.language)
+        screening.reply(reply, now=self._clock.now())
+        await self._screenings.save(screening)
+        return _result(screening, reply)
+
+    def _confirms_erasure(self, screening: Screening, text: str) -> bool:
+        """The keyword, in answer to the erasure question (the message before theirs)."""
+        transcript = screening.transcript
+        asked = {self._templates.erasure_check(language) for language in Language}
+        return (
+            len(transcript) >= 2 and transcript[-2].text in asked and _bare(text) in ERASURE_WORDS
+        )
+
+    async def _erase(self, screening: Screening) -> AgentReplyResult:
+        language = screening.language
+        async with self._uow:  # the screening and its candidate: all or nothing
+            screening.erase_personal_data(now=self._clock.now())
+            await self._screenings.save(screening)
+            await self._candidates.erase(screening.id)
+            await self._uow.commit()
+        return replace(_result(screening, self._templates.erased(language)), erased=True)
 
     # ── apply: the code decides, in an order it chooses ────────────────────────────────────
 
@@ -258,3 +299,10 @@ def _is_qualified(screening: Screening) -> bool:
 def _result(screening: Screening, reply: str) -> AgentReplyResult:
     outcome = screening.outcome.kind if screening.outcome else None
     return AgentReplyResult(screening.id, reply, screening.current_stage, outcome)
+
+
+def _bare(text: str) -> str:
+    """Lower case, no accents or punctuation: "¡Borrar!" becomes "borrar"."""
+    plain = unicodedata.normalize("NFKD", text.casefold())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w\s]", " ", plain).split())

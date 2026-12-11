@@ -120,7 +120,8 @@ class MessageReading(_Strict):
         default=None, description="A question they asked about the job, in their words."
     )
     wants_human: bool = Field(default=False, description="They asked to talk to a person.")
-    wants_to_stop: bool = Field(
-        default=False, description="They want to stop or have their data deleted."
+    wants_to_stop: bool = Field(default=False, description="They want to stop the application.")
+    wants_data_deleted: bool = Field(
+        default=False, description="They ask for their personal data to be deleted or forgotten."
     )
     abusive: bool = Field(default=False, description="Insults, harassment or threats.")

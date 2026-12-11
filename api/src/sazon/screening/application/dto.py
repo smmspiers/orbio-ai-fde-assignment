@@ -80,6 +80,7 @@ class AgentReplyResult:
     reply: str
     stage: Stage
     outcome: OutcomeKind | None
+    erased: bool = False  # the applicant confirmed erasure: nothing of theirs is kept
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +220,7 @@ class Extraction:
     question: str | None = None  # for the FAQ
     wants_human: bool = False
     wants_to_stop: bool = False
+    wants_data_deleted: bool = False  # asked first, then confirmed with a keyword
     abusive: bool = False
 
 

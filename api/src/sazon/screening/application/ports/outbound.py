@@ -136,6 +136,14 @@ class MessageTemplates(Protocol):
         """Asks the applicant to send that again: a failed turn keeps only their message."""
         ...
 
+    def erasure_check(self, language: Language) -> str:
+        """Asks an applicant who wants their data deleted to confirm with a keyword."""
+        ...
+
+    def erased(self, language: Language) -> str:
+        """Says their data has been deleted. Sent, never stored: nothing of theirs is kept."""
+        ...
+
 
 # ── delivery and infrastructure ────────────────────────────────────────────────────────────
 

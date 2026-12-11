@@ -1712,6 +1712,11 @@
               }
             ],
             "description": "Set once the screening has ended."
+          },
+          "erased": {
+            "type": "boolean",
+            "title": "Erased",
+            "description": "The applicant confirmed erasure: their data is gone."
           }
         },
         "additionalProperties": false,
@@ -1720,7 +1725,8 @@
           "screeningId",
           "reply",
           "stage",
-          "outcome"
+          "outcome",
+          "erased"
         ],
         "title": "ScreeningTurn",
         "description": "The agent's message, and where the screening now stands."
